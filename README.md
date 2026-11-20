@@ -42,11 +42,17 @@ Set `JAVA_HOME` to a JDK 17+ or JDK 21 installation (for example, Android Studio
 ./gradlew lintDebug
 ```
 
-## Automated Releases
+## Releases
 
-Tagging a semantic version triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to test, lint, build a signed release APK (`~1.35 MB`), generate a `.sha256` checksum, and attach both to the GitHub Release:
+Tagging a semantic version triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to test, lint, build a signed release APK (`~1.36 MB`), generate a `.sha256` checksum, and attach both to the GitHub Release:
 
 ```bash
 git tag -a v1.0.1 -m "Focus Launcher v1.0.1"
 git push origin v1.0.1
+```
+
+If GitHub Actions minutes for private repositories are unavailable, you can build, verify, and publish the signed release directly from Windows using [`scripts/release.ps1`](scripts/release.ps1):
+
+```powershell
+.\scripts\release.ps1 -Tag v1.0.1 -VersionCode 2
 ```
