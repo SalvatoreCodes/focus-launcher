@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.salvatorecodes.focuslauncher.model.AppKey
 import com.salvatorecodes.focuslauncher.model.LauncherSettings
-import com.salvatorecodes.focuslauncher.model.MAX_PINNED_APPS
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.model.TextScale
 import kotlinx.coroutines.flow.Flow
@@ -20,53 +19,15 @@ import java.io.IOException
 
 private val Context.focusDataStore: DataStore<Preferences> by preferencesDataStore(name = "focus_settings")
 
-object PinnedAppsOrder {
-    fun parse(raw: String?): List<AppKey> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return raw
-            .lineSequence()
-            .mapNotNull { AppKey.parse(it) }
-            .distinct()
-            .take(MAX_PINNED_APPS)
-            .toList()
-    }
-
-    fun serialize(keys: List<AppKey>): String =
-        keys.distinct().take(MAX_PINNED_APPS).joinToString("\n") { it.serialize() }
-
-    fun pin(current: List<AppKey>, key: AppKey): List<AppKey> {
-        if (key in current || current.size >= MAX_PINNED_APPS) return current
-        return current + key
-    }
-
-    fun unpin(current: List<AppKey>, key: AppKey): List<AppKey> =
-        current.filterNot { it == key }
-
-    fun move(current: List<AppKey>, key: AppKey, delta: Int): List<AppKey> {
-        val index = current.indexOf(key)
-        if (index < 0 || delta == 0) return current
-        val target = (index + delta).coerceIn(0, current.lastIndex)
-        if (target == index) return current
-        val updated = current.toMutableList()
-        val item = updated.removeAt(index)
-        updated.add(target, item)
-        return updated
-    }
-}
-
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
-        val PINNED_APPS = stringPreferencesKey("pinned_apps")
         val THEME = stringPreferencesKey("theme")
         val TEXT_SCALE = stringPreferencesKey("text_scale")
         val AUTO_OPEN_KEYBOARD = booleanPreferencesKey("auto_open_keyboard")
         val AUTO_LAUNCH_SINGLE_MATCH = booleanPreferencesKey("auto_launch_single_match")
-        val SHOW_USAGE_STATS = booleanPreferencesKey("show_usage_stats")
-        val SHOW_BOTTOM_ACTIONS = booleanPreferencesKey("show_bottom_actions")
-        val ENABLE_SIDE_SWIPES = booleanPreferencesKey("enable_side_swipes")
-        val SHOW_BATTERY = booleanPreferencesKey("show_battery")
         val SHOW_PRIVATE_SPACE = booleanPreferencesKey("show_private_space")
+        val NOTE_APP_KEY = stringPreferencesKey("note_app_key")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.focusDataStore.data
@@ -79,7 +40,6 @@ class SettingsRepository(private val context: Context) {
         }
         .map { prefs ->
             LauncherSettings(
-                pinnedApps = PinnedAppsOrder.parse(prefs[Keys.PINNED_APPS]),
                 theme = prefs[Keys.THEME]?.let { name ->
                     MonochromeTheme.entries.firstOrNull { it.name == name }
                 } ?: MonochromeTheme.OLED_BLACK,
@@ -88,25 +48,10 @@ class SettingsRepository(private val context: Context) {
                 } ?: TextScale.STANDARD,
                 autoOpenKeyboard = prefs[Keys.AUTO_OPEN_KEYBOARD] ?: true,
                 autoLaunchSingleMatch = prefs[Keys.AUTO_LAUNCH_SINGLE_MATCH] ?: false,
-                showUsageStats = prefs[Keys.SHOW_USAGE_STATS] ?: true,
-                showBottomActions = prefs[Keys.SHOW_BOTTOM_ACTIONS] ?: true,
-                enableSideSwipes = prefs[Keys.ENABLE_SIDE_SWIPES] ?: true,
-                showBattery = prefs[Keys.SHOW_BATTERY] ?: true,
-                showPrivateSpace = prefs[Keys.SHOW_PRIVATE_SPACE] ?: true,
+                showPrivateSpace = prefs[Keys.SHOW_PRIVATE_SPACE] ?: false,
+                noteAppKey = prefs[Keys.NOTE_APP_KEY]?.let { AppKey.parse(it) },
             )
         }
-
-    suspend fun pinApp(key: AppKey) {
-        updatePinned { current -> PinnedAppsOrder.pin(current, key) }
-    }
-
-    suspend fun unpinApp(key: AppKey) {
-        updatePinned { current -> PinnedAppsOrder.unpin(current, key) }
-    }
-
-    suspend fun movePinnedApp(key: AppKey, delta: Int) {
-        updatePinned { current -> PinnedAppsOrder.move(current, key, delta) }
-    }
 
     suspend fun setTheme(theme: MonochromeTheme) {
         context.focusDataStore.edit { it[Keys.THEME] = theme.name }
@@ -124,31 +69,17 @@ class SettingsRepository(private val context: Context) {
         context.focusDataStore.edit { it[Keys.AUTO_LAUNCH_SINGLE_MATCH] = enabled }
     }
 
-    suspend fun setShowUsageStats(enabled: Boolean) {
-        context.focusDataStore.edit { it[Keys.SHOW_USAGE_STATS] = enabled }
-    }
-
-    suspend fun setShowBottomActions(enabled: Boolean) {
-        context.focusDataStore.edit { it[Keys.SHOW_BOTTOM_ACTIONS] = enabled }
-    }
-
-    suspend fun setEnableSideSwipes(enabled: Boolean) {
-        context.focusDataStore.edit { it[Keys.ENABLE_SIDE_SWIPES] = enabled }
-    }
-
-    suspend fun setShowBattery(enabled: Boolean) {
-        context.focusDataStore.edit { it[Keys.SHOW_BATTERY] = enabled }
-    }
-
     suspend fun setShowPrivateSpace(enabled: Boolean) {
         context.focusDataStore.edit { it[Keys.SHOW_PRIVATE_SPACE] = enabled }
     }
 
-    private suspend fun updatePinned(transform: (List<AppKey>) -> List<AppKey>) {
+    suspend fun setNoteApp(key: AppKey?) {
         context.focusDataStore.edit { prefs ->
-            val current = PinnedAppsOrder.parse(prefs[Keys.PINNED_APPS])
-            val updated = transform(current)
-            prefs[Keys.PINNED_APPS] = PinnedAppsOrder.serialize(updated)
+            if (key == null) {
+                prefs.remove(Keys.NOTE_APP_KEY)
+            } else {
+                prefs[Keys.NOTE_APP_KEY] = key.serialize()
+            }
         }
     }
 }

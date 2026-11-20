@@ -27,9 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salvatorecodes.focuslauncher.model.AppEntry
-import com.salvatorecodes.focuslauncher.model.AppKey
 import com.salvatorecodes.focuslauncher.model.AppShortcutEntry
-import com.salvatorecodes.focuslauncher.model.MAX_PINNED_APPS
 import com.salvatorecodes.focuslauncher.model.ProfileType
 import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusColors
 import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusTextScale
@@ -38,12 +36,10 @@ import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusTextScale
 @Composable
 fun AppActionSheet(
     entry: AppEntry,
-    pinnedKeys: List<AppKey>,
+    isSelectedNoteApp: Boolean,
     shortcuts: List<AppShortcutEntry>,
     onDismiss: () -> Unit,
-    onTogglePin: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    onSetAsNoteApp: () -> Unit,
     onLaunchShortcut: (AppShortcutEntry) -> Unit,
     onOpenAppInfo: () -> Unit,
     onUninstall: () -> Unit,
@@ -51,11 +47,6 @@ fun AppActionSheet(
     val colors = LocalFocusColors.current
     val scale = LocalFocusTextScale.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val pinIndex = pinnedKeys.indexOf(entry.key)
-    val isPinned = pinIndex >= 0
-    val canPinMore = pinnedKeys.size < MAX_PINNED_APPS
-    val isPinAllowed = entry.profileType != ProfileType.PRIVATE
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -113,60 +104,17 @@ fun AppActionSheet(
                 )
             }
 
-            HorizontalDivider(color = colors.divider)
-
-            if (isPinAllowed) {
-                when {
-                    isPinned -> {
-                        SheetActionRow(
-                            label = "Unpin from home",
-                            enabled = true,
-                            onClick = {
-                                onTogglePin()
-                                onDismiss()
-                            },
-                        )
-                        if (pinIndex > 0) {
-                            SheetActionRow(
-                                label = "Move up",
-                                enabled = true,
-                                onClick = {
-                                    onMoveUp()
-                                    onDismiss()
-                                },
-                            )
-                        }
-                        if (pinIndex < pinnedKeys.lastIndex) {
-                            SheetActionRow(
-                                label = "Move down",
-                                enabled = true,
-                                onClick = {
-                                    onMoveDown()
-                                    onDismiss()
-                                },
-                            )
-                        }
-                    }
-
-                    canPinMore -> {
-                        SheetActionRow(
-                            label = "Pin to home",
-                            enabled = true,
-                            onClick = {
-                                onTogglePin()
-                                onDismiss()
-                            },
-                        )
-                    }
-
-                    else -> {
-                        SheetActionRow(
-                            label = "Home full ($MAX_PINNED_APPS/$MAX_PINNED_APPS)",
-                            enabled = false,
-                            onClick = {},
-                        )
-                    }
-                }
+            if (entry.profileType != ProfileType.PRIVATE) {
+                HorizontalDivider(color = colors.divider)
+                SheetActionRow(
+                    label = if (isSelectedNoteApp) {
+                        "Note-taking app · Selected"
+                    } else {
+                        "Set as note-taking app"
+                    },
+                    enabled = !isSelectedNoteApp,
+                    onClick = onSetAsNoteApp,
+                )
             }
 
             if (shortcuts.isNotEmpty()) {

@@ -1,6 +1,8 @@
 package com.salvatorecodes.focuslauncher.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppSearchFilterTest {
@@ -77,5 +79,26 @@ class AppSearchFilterTest {
             ),
             sections,
         )
+    }
+
+    @Test
+    fun `parsePrivateSpaceQuery only reveals private space when explicitly searched`() {
+        val exactPrivate = PrivateSpaceQuery.parsePrivateSpaceQuery("private")
+        assertTrue(exactPrivate.showPrivateSpace)
+        assertEquals("", exactPrivate.filterQuery)
+
+        val exactSpace = PrivateSpaceQuery.parsePrivateSpaceQuery("  Private   Space  ")
+        assertTrue(exactSpace.showPrivateSpace)
+        assertEquals("", exactSpace.filterQuery)
+
+        val filteredSpace = PrivateSpaceQuery.parsePrivateSpaceQuery("private space bank")
+        assertTrue(filteredSpace.showPrivateSpace)
+        assertEquals("bank", filteredSpace.filterQuery)
+
+        for (nonPrivateQuery in listOf("", "p", "pr", "pri", "priv", "bank", "private browser")) {
+            val match = PrivateSpaceQuery.parsePrivateSpaceQuery(nonPrivateQuery)
+            assertFalse("Expected hidden for '$nonPrivateQuery'", match.showPrivateSpace)
+            assertEquals("", match.filterQuery)
+        }
     }
 }

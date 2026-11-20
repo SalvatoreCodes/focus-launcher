@@ -6,23 +6,25 @@ A lightweight, strictly monochrome, logo-free Android launcher built to reduce m
 
 Grab the signed release APK (`focus-launcher-v*.apk`) directly from the repository's **Releases** tab on GitHub and open it on your Android phone to install.
 
-1. Open **Focus** and tap **Set Focus as default launcher →** on the home screen (or long-press empty space on Home → **Default home app**). You can switch back to another launcher anytime from the same menu.
-2. Swipe up (or tap **All apps**) to search and launch apps, and long-press any app to pin up to 8 essentials to Home.
-3. *(Optional)* Tap **Enable screen time · Usage access** on Home to enable the daily screen time and unlock counter. On Android 13+, if **Usage access** is grayed out as a restricted setting for sideloaded APKs, open **Android Settings → Apps → Focus → ⋮ → Allow restricted settings**, then return and toggle Usage access on.
+1. Open **Focus**, long-press the empty home screen to open **Settings**, and tap **Default home app** to set **Focus** as your launcher (you can switch back anytime from the same menu).
+2. On the Home screen:
+   - Shows **only** time (tap to open Clock), date (tap to open Calendar), a monochrome **flashlight** icon on the bottom-left (tap to toggle torch), and a monochrome **camera** icon on the bottom-right (tap to open Camera).
+   - **Slide right → left**: opens **All apps** (search-first drawer).
+   - **Slide down → up**: opens **Google**.
+   - **Slide left → right**: opens your chosen **note-taking app** (prefers **AFFiNE** when installed, and prompts you to choose an app the first time).
+   - **Long-press**: opens **Settings**.
 
 ## Design Principles
 
 - **Zero color, zero logos**: Pure achromatic OLED Black (`#000000`) and Paper White (`#FFFFFF`) themes with text-only app rows—no app icons, badges, wallpaper bleed, or visual hooks.
-- **Zero network access**: Declares no `INTERNET` permission. Everything stays on-device.
-- **Friction where it helps, speed when you know what you need**:
-  - Clean home screen with clock, date, optional battery %, optional daily usage summary, and up to 8 pinned essentials.
-  - Search-first app drawer (`All apps`) with optional auto-opened keyboard, smart ranking (exact, prefix, word-boundary, acronym/initials, substring), and optional single-match auto-launch.
-  - Subtle, opt-in daily screen time and unlock counter powered by Android `UsageStatsManager`.
+- **Zero network or camera permissions**: Declares no `INTERNET` or `CAMERA` permission (`CameraManager.setTorchMode` toggles the flashlight without needing camera access).
+- **Search-first drawer & Private Space privacy**:
+  - Optional auto-opened keyboard and single-match auto-launch, ranked across exact, prefix, word-boundary, acronym/initials, and substring tiers.
+  - **Private Space isolation**: Hidden apps in Android 15+ Private Space never appear in the drawer or regular search results—only when you explicitly search `private` or `private space` (with optional always-show toggle in Settings).
 - **Full Android compatibility**:
-  - Standard `ROLE_HOME` default launcher integration (and one-tap access to Android Home Settings to switch back anytime).
-  - Direct links to System Clock, Calendar, Phone, Camera, Digital Wellbeing, and Device Settings.
-  - App shortcuts, App Info, and direct uninstall from long-press sheets.
-  - Work Profile pause/resume support and Android 15+ Private Space isolation (`ACCESS_HIDDEN_PROFILES`).
+  - Standard `ROLE_HOME` default launcher integration.
+  - Direct links to System Clock, Calendar, Camera, Google, Digital Wellbeing, and Device Settings.
+  - App shortcuts, App Info, and direct uninstall from long-press sheets in **All apps**, plus Work Profile pause/resume support.
 
 ## Building Locally
 
@@ -47,12 +49,12 @@ Set `JAVA_HOME` to a JDK 17+ or JDK 21 installation (for example, Android Studio
 Tagging a semantic version triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to test, lint, build a signed release APK (`~1.36 MB`), generate a `.sha256` checksum, and attach both to the GitHub Release:
 
 ```bash
-git tag -a v1.0.1 -m "Focus Launcher v1.0.1"
-git push origin v1.0.1
+git tag -a v1.1.1 -m "Focus Launcher v1.1.1"
+git push origin v1.1.1
 ```
 
 If GitHub Actions minutes for private repositories are unavailable, you can build, verify, and publish the signed release directly from Windows using [`scripts/release.ps1`](scripts/release.ps1):
 
 ```powershell
-.\scripts\release.ps1 -Tag v1.0.1 -VersionCode 2
+.\scripts\release.ps1 -Tag v1.1.1 -VersionCode 3
 ```

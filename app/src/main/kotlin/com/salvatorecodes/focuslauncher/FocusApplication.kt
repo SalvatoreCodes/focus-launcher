@@ -2,8 +2,8 @@ package com.salvatorecodes.focuslauncher
 
 import android.app.Application
 import com.salvatorecodes.focuslauncher.data.AppRepository
+import com.salvatorecodes.focuslauncher.data.FlashlightController
 import com.salvatorecodes.focuslauncher.data.SettingsRepository
-import com.salvatorecodes.focuslauncher.data.UsageStatsRepository
 
 class AppContainer(application: Application) {
     val settingsRepository: SettingsRepository by lazy {
@@ -12,8 +12,8 @@ class AppContainer(application: Application) {
     val appRepository: AppRepository by lazy {
         AppRepository(application)
     }
-    val usageStatsRepository: UsageStatsRepository by lazy {
-        UsageStatsRepository(application)
+    val flashlightController: FlashlightController by lazy {
+        FlashlightController(application)
     }
 }
 

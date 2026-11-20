@@ -1,41 +1,50 @@
 package com.salvatorecodes.focuslauncher.ui.screens
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.salvatorecodes.focuslauncher.model.AppEntry
-import com.salvatorecodes.focuslauncher.model.ProfileType
 import com.salvatorecodes.focuslauncher.ui.LauncherUiState
 import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusColors
 import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusTextScale
@@ -49,17 +58,13 @@ import kotlin.math.abs
 fun HomeScreen(
     state: LauncherUiState,
     onOpenDrawer: () -> Unit,
+    onOpenGoogle: () -> Unit,
+    onOpenNoteApp: () -> Unit,
     onOpenSettings: () -> Unit,
-    onLaunchApp: (AppEntry) -> Unit,
-    onOpenAppMenu: (AppEntry) -> Unit,
     onOpenClock: () -> Unit,
     onOpenCalendar: () -> Unit,
-    onOpenDialer: () -> Unit,
+    onToggleFlashlight: () -> Unit,
     onOpenCamera: () -> Unit,
-    onOpenDigitalWellbeing: () -> Unit,
-    onOpenUsageAccess: () -> Unit,
-    onRequestDefaultHome: () -> Unit,
-    onDismissDefaultHomePrompt: () -> Unit,
 ) {
     val colors = LocalFocusColors.current
     val scale = LocalFocusTextScale.current
@@ -76,13 +81,8 @@ fun HomeScreen(
     val amPmText = remember(state.currentTimeMillis, is24Hour) {
         if (is24Hour) null else SimpleDateFormat("a", Locale.getDefault()).format(dateObject)
     }
-    val dateLine = remember(state.currentTimeMillis, state.settings.showBattery, state.batteryPercent) {
-        val dateStr = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(dateObject)
-        if (state.settings.showBattery && state.batteryPercent != null) {
-            "$dateStr  ·  ${state.batteryPercent}%"
-        } else {
-            dateStr
-        }
+    val dateLine = remember(state.currentTimeMillis) {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(dateObject)
     }
 
     Box(
@@ -91,7 +91,7 @@ fun HomeScreen(
             .background(colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .pointerInput(state.settings.enableSideSwipes) {
+            .pointerInput(Unit) {
                 var dragX = 0f
                 var dragY = 0f
                 var triggered = false
@@ -106,23 +106,22 @@ fun HomeScreen(
                         dragX += dragAmount.x
                         dragY += dragAmount.y
                         when {
+                            // Down to up -> open Google
                             dragY < -thresholdPx && abs(dragY) > abs(dragX) * 1.2f -> {
+                                triggered = true
+                                onOpenGoogle()
+                            }
+
+                            // Right to left -> open All apps
+                            dragX < -thresholdPx && abs(dragX) > abs(dragY) * 1.2f -> {
                                 triggered = true
                                 onOpenDrawer()
                             }
 
-                            state.settings.enableSideSwipes &&
-                                dragX < -thresholdPx &&
-                                abs(dragX) > abs(dragY) * 1.2f -> {
+                            // Left to right -> open note-taking app (or prompt to pick)
+                            dragX > thresholdPx && abs(dragX) > abs(dragY) * 1.2f -> {
                                 triggered = true
-                                onOpenCamera()
-                            }
-
-                            state.settings.enableSideSwipes &&
-                                dragX > thresholdPx &&
-                                abs(dragX) > abs(dragY) * 1.2f -> {
-                                triggered = true
-                                onOpenDialer()
+                                onOpenNoteApp()
                             }
                         }
                     },
@@ -138,49 +137,10 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 20.dp),
+                .padding(horizontal = 28.dp, vertical = 24.dp),
         ) {
-            if (!state.isDefaultHome && !state.defaultHomePromptDismissed) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onRequestDefaultHome),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = "Set Focus as default launcher →",
-                            color = colors.secondary,
-                            fontSize = (13f * scale).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onDismissDefaultHomePrompt)
-                            .semantics { contentDescription = "Dismiss default launcher prompt" },
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Text(
-                            text = "×",
-                            color = colors.muted,
-                            fontSize = (18f * scale).sp,
-                        )
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(12.dp))
-            }
+            Spacer(modifier = Modifier.weight(0.28f))
 
-            // Clock, Date, and Subtle Usage Line
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -191,18 +151,18 @@ fun HomeScreen(
                     Text(
                         text = timeText,
                         color = colors.primary,
-                        fontSize = (54f * scale).sp,
+                        fontSize = (64f * scale).sp,
                         fontWeight = FontWeight.Light,
                         maxLines = 1,
-                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                     if (amPmText != null) {
                         Text(
                             text = amPmText,
                             color = colors.secondary,
-                            fontSize = (16f * scale).sp,
+                            fontSize = (18f * scale).sp,
                             fontWeight = FontWeight.Normal,
-                            modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
+                            modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
                         )
                     }
                 }
@@ -216,185 +176,178 @@ fun HomeScreen(
                     Text(
                         text = dateLine,
                         color = colors.secondary,
-                        fontSize = (15f * scale).sp,
+                        fontSize = (17f * scale).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                if (state.settings.showUsageStats) {
-                    val hasPermission = state.usageSummary.hasPermission
-                    val usageLabel = if (hasPermission) {
-                        state.usageSummary.formatSummary()
-                    } else {
-                        "Enable screen time · Usage access"
-                    }
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clickable(
-                                onClick = if (hasPermission) onOpenDigitalWellbeing else onOpenUsageAccess,
-                            ),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = usageLabel,
-                            color = if (hasPermission) colors.secondary else colors.muted,
-                            fontSize = (13f * scale).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                        )
-                    }
-                }
             }
 
-            // Pinned Essentials (or restrained empty guidance)
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-            ) {
-                if (state.pinnedEntries.isEmpty()) {
-                    Text(
-                        text = "Long-press any app in All apps to pin it here",
-                        color = colors.muted,
-                        fontSize = (15f * scale).sp,
+            Spacer(modifier = Modifier.weight(0.72f))
+
+            // Bottom Corners: Flashlight (left) & Camera (right)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val isFlashOn = state.flashlightState.isOn
+                val isFlashAvailable = state.flashlightState.isAvailable
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(if (isFlashOn) colors.primary else Color.Transparent)
+                        .clickable(
+                            enabled = isFlashAvailable,
+                            role = Role.Button,
+                            onClick = onToggleFlashlight,
+                        )
+                        .semantics {
+                            contentDescription = if (isFlashOn) {
+                                "Turn off flashlight"
+                            } else {
+                                "Turn on flashlight"
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FlashlightGlyph(
+                        isOn = isFlashOn,
+                        tint = when {
+                            isFlashOn -> colors.onPrimary
+                            isFlashAvailable -> colors.primary
+                            else -> colors.muted
+                        },
+                        modifier = Modifier.size(24.dp),
                     )
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onOpenDrawer),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = "Open all apps →",
-                            color = colors.secondary,
-                            fontSize = (16f * scale).sp,
-                        )
-                    }
-                } else {
-                    for (entry in state.pinnedEntries) {
-                        PinnedAppRow(
-                            entry = entry,
-                            onClick = { onLaunchApp(entry) },
-                            onLongClick = { onOpenAppMenu(entry) },
-                        )
-                    }
-                }
-            }
-
-            // Bottom Minimal Utility Bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                if (state.settings.showBottomActions) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onOpenDialer),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = "Phone",
-                            color = colors.secondary,
-                            fontSize = (14f * scale).sp,
-                        )
-                    }
                 }
 
                 Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .widthIn(min = 48.dp)
-                        .heightIn(min = 48.dp)
-                        .clickable(onClick = onOpenDrawer),
+                        .align(Alignment.BottomEnd)
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onOpenCamera,
+                        )
+                        .semantics { contentDescription = "Open camera" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "All apps",
-                        color = colors.primary,
-                        fontSize = (14f * scale).sp,
-                        fontWeight = FontWeight.Medium,
+                    CameraGlyph(
+                        tint = colors.primary,
+                        modifier = Modifier.size(24.dp),
                     )
-                }
-
-                if (state.settings.showBottomActions) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onOpenCamera),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Text(
-                            text = "Camera",
-                            color = colors.secondary,
-                            fontSize = (14f * scale).sp,
-                        )
-                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PinnedAppRow(
-    entry: AppEntry,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+private fun FlashlightGlyph(
+    isOn: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = LocalFocusColors.current
-    val scale = LocalFocusTextScale.current
-
-    val suffix = buildString {
-        when (entry.profileType) {
-            ProfileType.WORK -> append("  [Work]")
-            ProfileType.CLONE -> append("  [Clone]")
-            ProfileType.PERSONAL,
-            ProfileType.PRIVATE,
-            -> Unit
-        }
-        if (entry.isSuspended) {
-            append("  (Paused)")
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = entry.label,
-            color = if (entry.isSuspended) colors.muted else colors.primary,
-            fontSize = (22f * scale).sp,
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(
+            width = w * 0.08f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
         )
-        if (suffix.isNotEmpty()) {
-            Text(
-                text = suffix,
-                color = colors.muted,
-                fontSize = (12f * scale).sp,
-                maxLines = 1,
+
+        // Subtle upward light rays when torch is active
+        if (isOn) {
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.50f, h * 0.06f),
+                end = Offset(w * 0.50f, h * 0.16f),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.28f, h * 0.11f),
+                end = Offset(w * 0.34f, h * 0.19f),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.72f, h * 0.11f),
+                end = Offset(w * 0.66f, h * 0.19f),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round,
             )
         }
+
+        // Minimalist vertical torch silhouette (head -> taper -> handle)
+        val torchPath = Path().apply {
+            moveTo(w * 0.31f, h * 0.25f)
+            lineTo(w * 0.69f, h * 0.25f)
+            lineTo(w * 0.69f, h * 0.37f)
+            lineTo(w * 0.59f, h * 0.49f)
+            lineTo(w * 0.59f, h * 0.89f)
+            lineTo(w * 0.41f, h * 0.89f)
+            lineTo(w * 0.41f, h * 0.49f)
+            lineTo(w * 0.31f, h * 0.37f)
+            close()
+        }
+        drawPath(path = torchPath, color = tint, style = stroke)
+
+        // Power switch dot on handle
+        drawCircle(
+            color = tint,
+            radius = w * 0.045f,
+            center = Offset(w * 0.50f, h * 0.64f),
+        )
+    }
+}
+
+@Composable
+private fun CameraGlyph(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(
+            width = w * 0.08f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+
+        // Camera body with top viewfinder shoulder
+        val bodyPath = Path().apply {
+            moveTo(w * 0.12f, h * 0.36f)
+            lineTo(w * 0.30f, h * 0.36f)
+            lineTo(w * 0.37f, h * 0.23f)
+            lineTo(w * 0.63f, h * 0.23f)
+            lineTo(w * 0.70f, h * 0.36f)
+            lineTo(w * 0.88f, h * 0.36f)
+            lineTo(w * 0.88f, h * 0.81f)
+            lineTo(w * 0.12f, h * 0.81f)
+            close()
+        }
+        drawPath(path = bodyPath, color = tint, style = stroke)
+
+        // Center lens ring
+        drawCircle(
+            color = tint,
+            radius = w * 0.16f,
+            center = Offset(w * 0.50f, h * 0.58f),
+            style = stroke,
+        )
+
+        // Top-right shutter/indicator dot
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.72f, h * 0.43f),
+            size = Size(w * 0.06f, w * 0.06f),
+            cornerRadius = CornerRadius(w * 0.03f, w * 0.03f),
+        )
     }
 }

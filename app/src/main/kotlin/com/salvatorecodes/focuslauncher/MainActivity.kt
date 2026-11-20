@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
-import android.os.BatteryManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,6 +29,7 @@ import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.ui.LauncherDestination
 import com.salvatorecodes.focuslauncher.ui.LauncherViewModel
 import com.salvatorecodes.focuslauncher.ui.components.AppActionSheet
+import com.salvatorecodes.focuslauncher.ui.components.NoteAppPickerSheet
 import com.salvatorecodes.focuslauncher.ui.screens.AppDrawerScreen
 import com.salvatorecodes.focuslauncher.ui.screens.HomeScreen
 import com.salvatorecodes.focuslauncher.ui.screens.SettingsScreen
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
             appContext = applicationContext,
             appRepository = container.appRepository,
             settingsRepository = container.settingsRepository,
-            usageStatsRepository = container.usageStatsRepository,
+            flashlightController = container.flashlightController,
         )
     }
 
@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
+            val flashlightController = (application as FocusApplication).container.flashlightController
 
             val roleRequestLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult(),
@@ -74,48 +75,45 @@ class MainActivity : ComponentActivity() {
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        viewModel.refreshSystemState()
+                    when (event) {
+                        Lifecycle.Event.ON_START -> flashlightController.start()
+                        Lifecycle.Event.ON_RESUME -> viewModel.refreshSystemState()
+                        Lifecycle.Event.ON_STOP -> flashlightController.stop()
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
 
-                val systemReceiver = object : BroadcastReceiver() {
+                val timeReceiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context?, intent: Intent?) {
-                        val battery = intent?.takeIf { it.action == Intent.ACTION_BATTERY_CHANGED }
-                            ?.let(::extractBatteryPercent)
-                        viewModel.updateTimeAndBattery(
-                            timeMillis = System.currentTimeMillis(),
-                            batteryPercent = battery,
-                        )
+                        viewModel.updateTime(System.currentTimeMillis())
                     }
                 }
                 val filter = IntentFilter().apply {
                     addAction(Intent.ACTION_TIME_TICK)
                     addAction(Intent.ACTION_TIME_CHANGED)
                     addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                    addAction(Intent.ACTION_BATTERY_CHANGED)
                 }
-                val stickyBattery = ContextCompat.registerReceiver(
+                ContextCompat.registerReceiver(
                     this@MainActivity,
-                    systemReceiver,
+                    timeReceiver,
                     filter,
                     ContextCompat.RECEIVER_EXPORTED,
                 )
-                stickyBattery?.let(::extractBatteryPercent)?.let { pct ->
-                    viewModel.updateTimeAndBattery(System.currentTimeMillis(), pct)
-                }
 
                 onDispose {
+                    flashlightController.stop()
                     lifecycleOwner.lifecycle.removeObserver(observer)
-                    runCatching { unregisterReceiver(systemReceiver) }
+                    runCatching { unregisterReceiver(timeReceiver) }
                 }
             }
 
             BackHandler(enabled = true) {
-                when (uiState.destination) {
-                    LauncherDestination.SETTINGS -> viewModel.closeSettings()
-                    LauncherDestination.DRAWER -> {
+                when {
+                    uiState.showNoteAppPicker -> viewModel.dismissNoteAppPicker()
+                    uiState.selectedAppForSheet != null -> viewModel.dismissAppMenu()
+                    uiState.destination == LauncherDestination.SETTINGS -> viewModel.closeSettings()
+                    uiState.destination == LauncherDestination.DRAWER -> {
                         if (uiState.searchQuery.isNotEmpty()) {
                             viewModel.onSearchQueryChange("")
                         } else {
@@ -123,7 +121,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    LauncherDestination.HOME -> Unit
+                    else -> Unit
                 }
             }
 
@@ -136,27 +134,13 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             state = uiState,
                             onOpenDrawer = viewModel::openDrawer,
+                            onOpenGoogle = { SystemActions.openGoogle(this@MainActivity) },
+                            onOpenNoteApp = viewModel::onSwipeLeftToRight,
                             onOpenSettings = viewModel::openSettings,
-                            onLaunchApp = viewModel::launchApp,
-                            onOpenAppMenu = viewModel::openAppMenu,
                             onOpenClock = { SystemActions.openClock(this@MainActivity) },
                             onOpenCalendar = { SystemActions.openCalendar(this@MainActivity) },
-                            onOpenDialer = { SystemActions.openDialer(this@MainActivity) },
+                            onToggleFlashlight = viewModel::toggleFlashlight,
                             onOpenCamera = { SystemActions.openCamera(this@MainActivity) },
-                            onOpenDigitalWellbeing = { SystemActions.openDigitalWellbeing(this@MainActivity) },
-                            onOpenUsageAccess = { SystemActions.openUsageAccessSettings(this@MainActivity) },
-                            onRequestDefaultHome = {
-                                val launched = runCatching {
-                                    roleRequestLauncher.launch(
-                                        SystemActions.createDefaultHomeIntent(this@MainActivity),
-                                    )
-                                    true
-                                }.getOrDefault(false)
-                                if (!launched) {
-                                    SystemActions.openHomeSettings(this@MainActivity)
-                                }
-                            },
-                            onDismissDefaultHomePrompt = viewModel::dismissDefaultHomePrompt,
                         )
                     }
 
@@ -180,14 +164,10 @@ class MainActivity : ComponentActivity() {
                             onBack = viewModel::closeSettings,
                             onSelectTheme = viewModel::setTheme,
                             onSelectTextScale = viewModel::setTextScale,
-                            onSetShowBattery = viewModel::setShowBattery,
+                            onOpenNoteAppPicker = viewModel::openNoteAppPickerFromSettings,
                             onSetAutoOpenKeyboard = viewModel::setAutoOpenKeyboard,
                             onSetAutoLaunchSingleMatch = viewModel::setAutoLaunchSingleMatch,
                             onSetShowPrivateSpace = viewModel::setShowPrivateSpace,
-                            onSetShowUsageStats = viewModel::setShowUsageStats,
-                            onOpenUsageAccess = { SystemActions.openUsageAccessSettings(this@MainActivity) },
-                            onSetShowBottomActions = viewModel::setShowBottomActions,
-                            onSetEnableSideSwipes = viewModel::setEnableSideSwipes,
                             onOpenDefaultHome = {
                                 if (!uiState.isDefaultHome) {
                                     val launched = runCatching {
@@ -213,15 +193,27 @@ class MainActivity : ComponentActivity() {
                 if (selectedApp != null) {
                     AppActionSheet(
                         entry = selectedApp,
-                        pinnedKeys = uiState.settings.pinnedApps,
+                        isSelectedNoteApp = uiState.settings.noteAppKey == selectedApp.key,
                         shortcuts = uiState.selectedAppShortcuts,
                         onDismiss = viewModel::dismissAppMenu,
-                        onTogglePin = { viewModel.togglePin(selectedApp) },
-                        onMoveUp = { viewModel.movePinnedApp(selectedApp, -1) },
-                        onMoveDown = { viewModel.movePinnedApp(selectedApp, 1) },
+                        onSetAsNoteApp = { viewModel.setNoteAppFromSheet(selectedApp) },
                         onLaunchShortcut = viewModel::launchShortcut,
                         onOpenAppInfo = { viewModel.openAppInfo(selectedApp) },
                         onUninstall = { viewModel.uninstallApp(selectedApp) },
+                    )
+                }
+
+                if (uiState.showNoteAppPicker) {
+                    NoteAppPickerSheet(
+                        apps = uiState.appsState.regularApps,
+                        selectedKey = uiState.settings.noteAppKey,
+                        onSelect = viewModel::selectNoteApp,
+                        onClear = if (uiState.destination == LauncherDestination.SETTINGS) {
+                            viewModel::clearNoteApp
+                        } else {
+                            null
+                        },
+                        onDismiss = viewModel::dismissNoteAppPicker,
                     )
                 }
             }
@@ -234,12 +226,5 @@ class MainActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView)
             .hide(WindowInsetsCompat.Type.ime())
         viewModel.returnHome()
-    }
-
-    private fun extractBatteryPercent(intent: Intent): Int? {
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        if (level < 0 || scale <= 0) return null
-        return ((level * 100f) / scale).toInt().coerceIn(0, 100)
     }
 }

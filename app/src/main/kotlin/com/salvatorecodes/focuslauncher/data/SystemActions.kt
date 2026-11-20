@@ -1,5 +1,6 @@
 package com.salvatorecodes.focuslauncher.data
 
+import android.app.SearchManager
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -72,10 +73,6 @@ object SystemActions {
         startFirstAvailable(context, candidates)
     }
 
-    fun openDialer(context: Context) {
-        startSafely(context, Intent(Intent.ACTION_DIAL))
-    }
-
     fun openCamera(context: Context) {
         val candidates = listOf(
             Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
@@ -84,14 +81,14 @@ object SystemActions {
         startFirstAvailable(context, candidates)
     }
 
-    fun openUsageAccessSettings(context: Context) {
-        val candidates = listOf(
-            Intent(
-                Settings.ACTION_USAGE_ACCESS_SETTINGS,
-                Uri.parse("package:${context.packageName}"),
-            ),
-            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
-        )
+    fun openGoogle(context: Context) {
+        val pm = context.packageManager
+        val candidates = buildList {
+            pm.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")?.let(::add)
+            add(Intent(SearchManager.INTENT_ACTION_GLOBAL_SEARCH))
+            add(Intent(Intent.ACTION_WEB_SEARCH))
+            add(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+        }
         startFirstAvailable(context, candidates)
     }
 

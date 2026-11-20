@@ -6,13 +6,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.salvatorecodes.focuslauncher.data.AppRepository
 import com.salvatorecodes.focuslauncher.data.AppSearchFilter
+import com.salvatorecodes.focuslauncher.data.FlashlightController
+import com.salvatorecodes.focuslauncher.data.FlashlightState
+import com.salvatorecodes.focuslauncher.data.PrivateSpaceQuery
 import com.salvatorecodes.focuslauncher.data.SearchableItem
 import com.salvatorecodes.focuslauncher.data.SettingsRepository
 import com.salvatorecodes.focuslauncher.data.SystemActions
-import com.salvatorecodes.focuslauncher.data.UsageStatsRepository
 import com.salvatorecodes.focuslauncher.model.AppEntry
 import com.salvatorecodes.focuslauncher.model.AppShortcutEntry
-import com.salvatorecodes.focuslauncher.model.DailyUsageSummary
 import com.salvatorecodes.focuslauncher.model.InstalledAppsState
 import com.salvatorecodes.focuslauncher.model.LauncherSettings
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -35,17 +35,18 @@ data class LauncherUiState(
     val destination: LauncherDestination = LauncherDestination.HOME,
     val settings: LauncherSettings = LauncherSettings(),
     val appsState: InstalledAppsState = InstalledAppsState(),
-    val pinnedEntries: List<AppEntry> = emptyList(),
     val filteredRegularApps: List<AppEntry> = emptyList(),
     val filteredPrivateApps: List<AppEntry> = emptyList(),
+    val showPrivateContainer: Boolean = false,
     val searchQuery: String = "",
     val selectedAppForSheet: AppEntry? = null,
     val selectedAppShortcuts: List<AppShortcutEntry> = emptyList(),
+    val noteApp: AppEntry? = null,
+    val showNoteAppPicker: Boolean = false,
+    val launchAfterNotePick: Boolean = false,
     val currentTimeMillis: Long = System.currentTimeMillis(),
-    val batteryPercent: Int? = null,
-    val usageSummary: DailyUsageSummary = DailyUsageSummary(),
+    val flashlightState: FlashlightState = FlashlightState(),
     val isDefaultHome: Boolean = true,
-    val defaultHomePromptDismissed: Boolean = false,
 )
 
 private data class TransientState(
@@ -54,18 +55,17 @@ private data class TransientState(
     val searchQuery: String = "",
     val selectedAppForSheet: AppEntry? = null,
     val selectedAppShortcuts: List<AppShortcutEntry> = emptyList(),
+    val showNoteAppPicker: Boolean = false,
+    val launchAfterNotePick: Boolean = false,
     val currentTimeMillis: Long = System.currentTimeMillis(),
-    val batteryPercent: Int? = null,
-    val usageSummary: DailyUsageSummary = DailyUsageSummary(),
     val isDefaultHome: Boolean = true,
-    val defaultHomePromptDismissed: Boolean = false,
 )
 
 class LauncherViewModel(
     private val appContext: Context,
     private val appRepository: AppRepository,
     private val settingsRepository: SettingsRepository,
-    private val usageStatsRepository: UsageStatsRepository,
+    private val flashlightController: FlashlightController,
 ) : ViewModel() {
 
     private val transientState = MutableStateFlow(
@@ -78,64 +78,68 @@ class LauncherViewModel(
         transientState,
         settingsRepository.settingsFlow,
         appRepository.appsState,
-    ) { transient, settings, appsState ->
+        flashlightController.state,
+    ) { transient, settings, appsState, flashlightState ->
         latestSettings = settings
 
-        val appByKey = appsState.regularApps.associateBy { it.key }
-        val pinnedEntries = settings.pinnedApps.mapNotNull { appByKey[it] }
+        val noteApp = settings.noteAppKey?.let { key ->
+            appsState.regularApps.firstOrNull { it.key == key }
+        }
 
         val filteredRegular = AppSearchFilter.filterAndRank(
             items = appsState.regularApps.map { SearchableItem(it, it.label) },
             rawQuery = transient.searchQuery,
         )
 
-        val filteredPrivate = if (appsState.isPrivateSpaceLocked) {
+        val trimmed = transient.searchQuery.trim()
+        val privateQuery = PrivateSpaceQuery.parsePrivateSpaceQuery(transient.searchQuery)
+        val showPrivateContainer = appsState.privateProfileHandle != null &&
+            (privateQuery.showPrivateSpace || (trimmed.isEmpty() && settings.showPrivateSpace))
+
+        val filteredPrivate = if (!showPrivateContainer || appsState.isPrivateSpaceLocked) {
             emptyList()
+        } else if (privateQuery.filterQuery.isEmpty()) {
+            appsState.privateApps
         } else {
-            val trimmed = transient.searchQuery.trim()
-            if (trimmed.isEmpty() || trimmed.equals("private space", ignoreCase = true)) {
-                appsState.privateApps
-            } else {
-                AppSearchFilter.filterAndRank(
-                    items = appsState.privateApps.map { SearchableItem(it, it.label) },
-                    rawQuery = trimmed,
-                )
-            }
+            AppSearchFilter.filterAndRank(
+                items = appsState.privateApps.map { SearchableItem(it, it.label) },
+                rawQuery = privateQuery.filterQuery,
+            )
         }
 
         LauncherUiState(
             destination = transient.destination,
             settings = settings,
             appsState = appsState,
-            pinnedEntries = pinnedEntries,
             filteredRegularApps = filteredRegular,
             filteredPrivateApps = filteredPrivate,
+            showPrivateContainer = showPrivateContainer,
             searchQuery = transient.searchQuery,
             selectedAppForSheet = transient.selectedAppForSheet,
             selectedAppShortcuts = transient.selectedAppShortcuts,
+            noteApp = noteApp,
+            showNoteAppPicker = transient.showNoteAppPicker,
+            launchAfterNotePick = transient.launchAfterNotePick,
             currentTimeMillis = transient.currentTimeMillis,
-            batteryPercent = transient.batteryPercent,
-            usageSummary = transient.usageSummary,
+            flashlightState = flashlightState,
             isDefaultHome = transient.isDefaultHome,
-            defaultHomePromptDismissed = transient.defaultHomePromptDismissed,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LauncherUiState(
+            flashlightState = flashlightController.state.value,
             isDefaultHome = transientState.value.isDefaultHome,
         ),
     )
-
-    init {
-        refreshSystemState()
-    }
 
     fun openDrawer() {
         transientState.value = transientState.value.copy(
             destination = LauncherDestination.DRAWER,
             selectedAppForSheet = null,
             selectedAppShortcuts = emptyList(),
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
         )
     }
 
@@ -151,6 +155,8 @@ class LauncherViewModel(
             settingsReturnDestination = returnTo,
             selectedAppForSheet = null,
             selectedAppShortcuts = emptyList(),
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
         )
         refreshSystemState()
     }
@@ -159,6 +165,8 @@ class LauncherViewModel(
         val current = transientState.value
         transientState.value = current.copy(
             destination = current.settingsReturnDestination,
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
         )
     }
 
@@ -169,34 +177,89 @@ class LauncherViewModel(
             searchQuery = "",
             selectedAppForSheet = null,
             selectedAppShortcuts = emptyList(),
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
         )
+    }
+
+    fun toggleFlashlight() {
+        flashlightController.toggle()
+    }
+
+    fun onSwipeLeftToRight() {
+        val key = latestSettings.noteAppKey
+        val entry = if (key != null) {
+            appRepository.appsState.value.regularApps.firstOrNull { it.key == key }
+        } else {
+            null
+        }
+        if (entry != null && appRepository.launchApp(entry)) {
+            returnHome()
+            return
+        }
+        transientState.value = transientState.value.copy(
+            showNoteAppPicker = true,
+            launchAfterNotePick = true,
+        )
+    }
+
+    fun openNoteAppPickerFromSettings() {
+        transientState.value = transientState.value.copy(
+            showNoteAppPicker = true,
+            launchAfterNotePick = false,
+        )
+    }
+
+    fun dismissNoteAppPicker() {
+        transientState.value = transientState.value.copy(
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
+        )
+    }
+
+    fun selectNoteApp(entry: AppEntry) {
+        val shouldLaunch = transientState.value.launchAfterNotePick
+        transientState.value = transientState.value.copy(
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
+        )
+        viewModelScope.launch {
+            settingsRepository.setNoteApp(entry.key)
+        }
+        if (shouldLaunch) {
+            launchApp(entry)
+        }
+    }
+
+    fun clearNoteApp() {
+        viewModelScope.launch {
+            settingsRepository.setNoteApp(null)
+        }
+    }
+
+    fun setNoteAppFromSheet(entry: AppEntry) {
+        dismissAppMenu()
+        viewModelScope.launch {
+            settingsRepository.setNoteApp(entry.key)
+        }
     }
 
     fun onSearchQueryChange(newQuery: String) {
         val current = transientState.value
+        val privateQuery = PrivateSpaceQuery.parsePrivateSpaceQuery(newQuery)
         val isTypingForward = newQuery.trim().length > current.searchQuery.trim().length
         if (latestSettings.autoLaunchSingleMatch &&
+            !privateQuery.showPrivateSpace &&
             isTypingForward &&
             newQuery.trim().length >= 2
         ) {
-            val apps = appRepository.appsState.value
             val regularMatches = AppSearchFilter.filterAndRank(
-                items = apps.regularApps.map { SearchableItem(it, it.label) },
+                items = appRepository.appsState.value.regularApps.map { SearchableItem(it, it.label) },
                 rawQuery = newQuery,
             )
-            val privateMatches = if (apps.isPrivateSpaceLocked) {
-                emptyList()
-            } else {
-                AppSearchFilter.filterAndRank(
-                    items = apps.privateApps.map { SearchableItem(it, it.label) },
-                    rawQuery = newQuery,
-                )
-            }
-            if (regularMatches.size == 1 && privateMatches.isEmpty()) {
-                if (appRepository.launchApp(regularMatches.first())) {
-                    returnHome()
-                    return
-                }
+            if (regularMatches.size == 1 && appRepository.launchApp(regularMatches.first())) {
+                returnHome()
+                return
             }
         }
         transientState.value = current.copy(searchQuery = newQuery)
@@ -204,8 +267,12 @@ class LauncherViewModel(
 
     fun launchTopSearchMatch() {
         val state = uiState.value
-        val target = state.filteredRegularApps.firstOrNull()
-            ?: if (!state.appsState.isPrivateSpaceLocked) state.filteredPrivateApps.firstOrNull() else null
+        val privateQuery = PrivateSpaceQuery.parsePrivateSpaceQuery(state.searchQuery)
+        val target = if (privateQuery.showPrivateSpace && !state.appsState.isPrivateSpaceLocked) {
+            state.filteredPrivateApps.firstOrNull() ?: state.filteredRegularApps.firstOrNull()
+        } else {
+            state.filteredRegularApps.firstOrNull()
+        }
         if (target != null && appRepository.launchApp(target)) {
             returnHome()
         }
@@ -253,23 +320,6 @@ class LauncherViewModel(
         appRepository.uninstallApp(entry)
     }
 
-    fun togglePin(entry: AppEntry) {
-        val isPinned = entry.key in latestSettings.pinnedApps
-        viewModelScope.launch {
-            if (isPinned) {
-                settingsRepository.unpinApp(entry.key)
-            } else {
-                settingsRepository.pinApp(entry.key)
-            }
-        }
-    }
-
-    fun movePinnedApp(entry: AppEntry, delta: Int) {
-        viewModelScope.launch {
-            settingsRepository.movePinnedApp(entry.key, delta)
-        }
-    }
-
     fun toggleWorkProfilePause() {
         val apps = appRepository.appsState.value
         val handle = apps.workProfileHandle ?: return
@@ -282,35 +332,15 @@ class LauncherViewModel(
         appRepository.setQuietModeEnabled(handle, !apps.isPrivateSpaceLocked)
     }
 
-    fun dismissDefaultHomePrompt() {
-        transientState.value = transientState.value.copy(defaultHomePromptDismissed = true)
-    }
-
-    fun updateTimeAndBattery(timeMillis: Long, batteryPercent: Int?) {
-        transientState.value = transientState.value.copy(
-            currentTimeMillis = timeMillis,
-            batteryPercent = batteryPercent ?: transientState.value.batteryPercent,
-        )
+    fun updateTime(timeMillis: Long) {
+        transientState.value = transientState.value.copy(currentTimeMillis = timeMillis)
     }
 
     fun refreshSystemState() {
-        val isDefault = SystemActions.isDefaultHomeLauncher(appContext)
         transientState.value = transientState.value.copy(
             currentTimeMillis = System.currentTimeMillis(),
-            isDefaultHome = isDefault,
+            isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
         )
-        viewModelScope.launch {
-            val showUsage = settingsRepository.settingsFlow.first().showUsageStats
-            if (showUsage) {
-                val summary = usageStatsRepository.loadTodaySummary()
-                transientState.value = transientState.value.copy(usageSummary = summary)
-            } else {
-                val hasPerm = usageStatsRepository.hasUsageAccessPermission()
-                transientState.value = transientState.value.copy(
-                    usageSummary = DailyUsageSummary(hasPermission = hasPerm),
-                )
-            }
-        }
     }
 
     fun setTheme(theme: MonochromeTheme) {
@@ -329,28 +359,6 @@ class LauncherViewModel(
         viewModelScope.launch { settingsRepository.setAutoLaunchSingleMatch(enabled) }
     }
 
-    fun setShowUsageStats(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsRepository.setShowUsageStats(enabled)
-            if (enabled) {
-                val summary = usageStatsRepository.loadTodaySummary()
-                transientState.value = transientState.value.copy(usageSummary = summary)
-            }
-        }
-    }
-
-    fun setShowBottomActions(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowBottomActions(enabled) }
-    }
-
-    fun setEnableSideSwipes(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setEnableSideSwipes(enabled) }
-    }
-
-    fun setShowBattery(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowBattery(enabled) }
-    }
-
     fun setShowPrivateSpace(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setShowPrivateSpace(enabled) }
     }
@@ -359,7 +367,7 @@ class LauncherViewModel(
         private val appContext: Context,
         private val appRepository: AppRepository,
         private val settingsRepository: SettingsRepository,
-        private val usageStatsRepository: UsageStatsRepository,
+        private val flashlightController: FlashlightController,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -367,7 +375,7 @@ class LauncherViewModel(
                 appContext = appContext,
                 appRepository = appRepository,
                 settingsRepository = settingsRepository,
-                usageStatsRepository = usageStatsRepository,
+                flashlightController = flashlightController,
             ) as T
         }
     }

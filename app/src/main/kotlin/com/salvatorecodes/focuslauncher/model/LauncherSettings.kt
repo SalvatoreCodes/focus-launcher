@@ -1,7 +1,5 @@
 package com.salvatorecodes.focuslauncher.model
 
-const val MAX_PINNED_APPS = 8
-
 enum class MonochromeTheme {
     OLED_BLACK,
     PAPER_WHITE,
@@ -14,14 +12,10 @@ enum class TextScale(val multiplier: Float) {
 }
 
 data class LauncherSettings(
-    val pinnedApps: List<AppKey> = emptyList(),
     val theme: MonochromeTheme = MonochromeTheme.OLED_BLACK,
     val textScale: TextScale = TextScale.STANDARD,
     val autoOpenKeyboard: Boolean = true,
     val autoLaunchSingleMatch: Boolean = false,
-    val showUsageStats: Boolean = true,
-    val showBottomActions: Boolean = true,
-    val enableSideSwipes: Boolean = true,
-    val showBattery: Boolean = true,
-    val showPrivateSpace: Boolean = true,
+    val showPrivateSpace: Boolean = false,
+    val noteAppKey: AppKey? = null,
 )

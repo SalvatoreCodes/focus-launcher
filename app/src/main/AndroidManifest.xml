@@ -2,15 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Launcher needs to list installed apps across user profiles. No INTERNET permission is declared. -->
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
+
+    <!-- Launcher needs to list installed apps across user profiles. No INTERNET or CAMERA permission is declared. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-
-    <!-- Optional opt-in permission for subtle daily screen time and unlock count on Home. -->
-    <uses-permission
-        android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
 
     <!-- Android 15+ Private Space visibility when set as default home app. -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
@@ -19,12 +18,10 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <queries>
+        <package android:name="com.google.android.googlequicksearchbox" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.DIAL" />
         </intent>
         <intent>
             <action android:name="android.media.action.STILL_IMAGE_CAMERA" />
@@ -40,7 +37,10 @@
             <category android:name="android.intent.category.APP_CALENDAR" />
         </intent>
         <intent>
-            <action android:name="android.settings.USAGE_ACCESS_SETTINGS" />
+            <action android:name="android.search.action.GLOBAL_SEARCH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.WEB_SEARCH" />
         </intent>
     </queries>
 

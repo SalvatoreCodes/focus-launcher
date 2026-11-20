@@ -121,9 +121,7 @@ fun AppDrawerScreen(
         }
     }
 
-    val showPrivateContainer = state.appsState.privateProfileHandle != null &&
-        (state.settings.showPrivateSpace ||
-            state.searchQuery.trim().equals("private space", ignoreCase = true))
+    val showPrivateContainer = state.showPrivateContainer
 
     Column(
         modifier = Modifier
@@ -270,7 +268,7 @@ fun AppDrawerScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val showEmptySearch = isSearching &&
                 drawerItems.isEmpty() &&
-                (!showPrivateContainer || state.filteredPrivateApps.isEmpty())
+                !showPrivateContainer
 
             if (showEmptySearch) {
                 Box(

@@ -42,14 +42,10 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onSelectTheme: (MonochromeTheme) -> Unit,
     onSelectTextScale: (TextScale) -> Unit,
-    onSetShowBattery: (Boolean) -> Unit,
+    onOpenNoteAppPicker: () -> Unit,
     onSetAutoOpenKeyboard: (Boolean) -> Unit,
     onSetAutoLaunchSingleMatch: (Boolean) -> Unit,
     onSetShowPrivateSpace: (Boolean) -> Unit,
-    onSetShowUsageStats: (Boolean) -> Unit,
-    onOpenUsageAccess: () -> Unit,
-    onSetShowBottomActions: (Boolean) -> Unit,
-    onSetEnableSideSwipes: (Boolean) -> Unit,
     onOpenDefaultHome: () -> Unit,
     onOpenDigitalWellbeing: () -> Unit,
     onOpenDeviceSettings: () -> Unit,
@@ -126,12 +122,22 @@ fun SettingsScreen(
                 onSelect = onSelectTextScale,
             )
 
-            SettingsToggleRow(
-                title = "Show battery on home",
-                subtitle = "Display battery percentage beside date",
-                checked = state.settings.showBattery,
-                onCheckedChange = onSetShowBattery,
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
+            SettingsSectionHeader("Gestures")
+
+            SettingsActionRow(
+                title = "Note-taking app",
+                status = state.noteApp?.label ?: "Not set · Choose",
+                onClick = onOpenNoteAppPicker,
             )
+
+            SettingsInfoRow(title = "Slide right → left", detail = "All apps")
+            SettingsInfoRow(title = "Slide down → up", detail = "Google")
+            SettingsInfoRow(
+                title = "Slide left → right",
+                detail = state.noteApp?.label ?: "Ask on swipe",
+            )
+            SettingsInfoRow(title = "Long-press Home", detail = "Settings")
 
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
             SettingsSectionHeader("Search & Drawer")
@@ -152,42 +158,12 @@ fun SettingsScreen(
 
             if (state.appsState.privateProfileHandle != null) {
                 SettingsToggleRow(
-                    title = "Show Private Space",
-                    subtitle = "Display Private Space container in All apps",
+                    title = "Show Private Space in list",
+                    subtitle = "When off, search 'private space' to show",
                     checked = state.settings.showPrivateSpace,
                     onCheckedChange = onSetShowPrivateSpace,
                 )
             }
-
-            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
-            SettingsSectionHeader("Home Screen")
-
-            SettingsToggleRow(
-                title = "Daily screen time & unlocks",
-                subtitle = "Subtle usage counter beneath the date",
-                checked = state.settings.showUsageStats,
-                onCheckedChange = onSetShowUsageStats,
-            )
-
-            SettingsActionRow(
-                title = "Usage access permission",
-                status = if (state.usageSummary.hasPermission) "Granted" else "Not granted",
-                onClick = onOpenUsageAccess,
-            )
-
-            SettingsToggleRow(
-                title = "Phone & Camera shortcuts",
-                subtitle = "Show Phone and Camera labels in bottom bar",
-                checked = state.settings.showBottomActions,
-                onCheckedChange = onSetShowBottomActions,
-            )
-
-            SettingsToggleRow(
-                title = "Left & right swipe gestures",
-                subtitle = "Swipe left for Camera, swipe right for Phone",
-                checked = state.settings.enableSideSwipes,
-                onCheckedChange = onSetEnableSideSwipes,
-            )
 
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
             SettingsSectionHeader("Android System")
@@ -354,6 +330,34 @@ private fun SettingsActionRow(
         Text(
             text = status,
             color = colors.secondary,
+            fontSize = (13f * scale).sp,
+        )
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(
+    title: String,
+    detail: String,
+) {
+    val colors = LocalFocusColors.current
+    val scale = LocalFocusTextScale.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = colors.secondary,
+            fontSize = (14f * scale).sp,
+        )
+        Text(
+            text = detail,
+            color = colors.muted,
             fontSize = (13f * scale).sp,
         )
     }
