@@ -1,0 +1,360 @@
+package com.salvatorecodes.focuslauncher.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.salvatorecodes.focuslauncher.model.MonochromeTheme
+import com.salvatorecodes.focuslauncher.model.TextScale
+import com.salvatorecodes.focuslauncher.ui.LauncherUiState
+import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusColors
+import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusTextScale
+
+@Composable
+fun SettingsScreen(
+    state: LauncherUiState,
+    onBack: () -> Unit,
+    onSelectTheme: (MonochromeTheme) -> Unit,
+    onSelectTextScale: (TextScale) -> Unit,
+    onSetShowBattery: (Boolean) -> Unit,
+    onSetAutoOpenKeyboard: (Boolean) -> Unit,
+    onSetAutoLaunchSingleMatch: (Boolean) -> Unit,
+    onSetShowPrivateSpace: (Boolean) -> Unit,
+    onSetShowUsageStats: (Boolean) -> Unit,
+    onOpenUsageAccess: () -> Unit,
+    onSetShowBottomActions: (Boolean) -> Unit,
+    onSetEnableSideSwipes: (Boolean) -> Unit,
+    onOpenDefaultHome: () -> Unit,
+    onOpenDigitalWellbeing: () -> Unit,
+    onOpenDeviceSettings: () -> Unit,
+) {
+    val colors = LocalFocusColors.current
+    val scale = LocalFocusTextScale.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = onBack)
+                    .semantics { contentDescription = "Back" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "←",
+                    color = colors.primary,
+                    fontSize = (20f * scale).sp,
+                )
+            }
+            Text(
+                text = "Settings",
+                color = colors.primary,
+                fontSize = (20f * scale).sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+
+        HorizontalDivider(color = colors.divider)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 32.dp),
+        ) {
+            SettingsSectionHeader("Appearance")
+
+            SettingsChoiceGroup(
+                title = "Theme",
+                options = listOf(
+                    MonochromeTheme.OLED_BLACK to "OLED Black",
+                    MonochromeTheme.PAPER_WHITE to "Paper White",
+                ),
+                selected = state.settings.theme,
+                onSelect = onSelectTheme,
+            )
+
+            SettingsChoiceGroup(
+                title = "Text size",
+                options = listOf(
+                    TextScale.COMPACT to "Compact",
+                    TextScale.STANDARD to "Standard",
+                    TextScale.LARGE to "Large",
+                ),
+                selected = state.settings.textScale,
+                onSelect = onSelectTextScale,
+            )
+
+            SettingsToggleRow(
+                title = "Show battery on home",
+                subtitle = "Display battery percentage beside date",
+                checked = state.settings.showBattery,
+                onCheckedChange = onSetShowBattery,
+            )
+
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
+            SettingsSectionHeader("Search & Drawer")
+
+            SettingsToggleRow(
+                title = "Auto-open keyboard",
+                subtitle = "Focus search immediately when opening All apps",
+                checked = state.settings.autoOpenKeyboard,
+                onCheckedChange = onSetAutoOpenKeyboard,
+            )
+
+            SettingsToggleRow(
+                title = "Auto-launch single match",
+                subtitle = "Open app immediately when search narrows to one result",
+                checked = state.settings.autoLaunchSingleMatch,
+                onCheckedChange = onSetAutoLaunchSingleMatch,
+            )
+
+            if (state.appsState.privateProfileHandle != null) {
+                SettingsToggleRow(
+                    title = "Show Private Space",
+                    subtitle = "Display Private Space container in All apps",
+                    checked = state.settings.showPrivateSpace,
+                    onCheckedChange = onSetShowPrivateSpace,
+                )
+            }
+
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
+            SettingsSectionHeader("Home Screen")
+
+            SettingsToggleRow(
+                title = "Daily screen time & unlocks",
+                subtitle = "Subtle usage counter beneath the date",
+                checked = state.settings.showUsageStats,
+                onCheckedChange = onSetShowUsageStats,
+            )
+
+            SettingsActionRow(
+                title = "Usage access permission",
+                status = if (state.usageSummary.hasPermission) "Granted" else "Not granted",
+                onClick = onOpenUsageAccess,
+            )
+
+            SettingsToggleRow(
+                title = "Phone & Camera shortcuts",
+                subtitle = "Show Phone and Camera labels in bottom bar",
+                checked = state.settings.showBottomActions,
+                onCheckedChange = onSetShowBottomActions,
+            )
+
+            SettingsToggleRow(
+                title = "Left & right swipe gestures",
+                subtitle = "Swipe left for Camera, swipe right for Phone",
+                checked = state.settings.enableSideSwipes,
+                onCheckedChange = onSetEnableSideSwipes,
+            )
+
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
+            SettingsSectionHeader("Android System")
+
+            SettingsActionRow(
+                title = "Default home app",
+                status = if (state.isDefaultHome) "Focus" else "Not set",
+                onClick = onOpenDefaultHome,
+            )
+
+            SettingsActionRow(
+                title = "Digital Wellbeing",
+                status = "System settings",
+                onClick = onOpenDigitalWellbeing,
+            )
+
+            SettingsActionRow(
+                title = "Device Settings",
+                status = "System settings",
+                onClick = onOpenDeviceSettings,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(title: String) {
+    val colors = LocalFocusColors.current
+    val scale = LocalFocusTextScale.current
+
+    Text(
+        text = title.uppercase(),
+        color = colors.muted,
+        fontSize = (11f * scale).sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun <T> SettingsChoiceGroup(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    val colors = LocalFocusColors.current
+    val scale = LocalFocusTextScale.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = title,
+            color = colors.primary,
+            fontSize = (16f * scale).sp,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((value, label) in options) {
+                val isSelected = value == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .background(if (isSelected) colors.primary else colors.surface)
+                        .border(
+                            width = 1.dp,
+                            color = if (isSelected) colors.primary else colors.divider,
+                        )
+                        .clickable { onSelect(value) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) colors.onPrimary else colors.secondary,
+                        fontSize = (13f * scale).sp,
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = LocalFocusColors.current
+    val scale = LocalFocusTextScale.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(
+                text = title,
+                color = colors.primary,
+                fontSize = (16f * scale).sp,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                color = colors.muted,
+                fontSize = (13f * scale).sp,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onPrimary,
+                checkedTrackColor = colors.primary,
+                checkedBorderColor = colors.primary,
+                uncheckedThumbColor = colors.secondary,
+                uncheckedTrackColor = colors.surface,
+                uncheckedBorderColor = colors.divider,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    status: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalFocusColors.current
+    val scale = LocalFocusTextScale.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = colors.primary,
+            fontSize = (16f * scale).sp,
+        )
+        Text(
+            text = status,
+            color = colors.secondary,
+            fontSize = (13f * scale).sp,
+        )
+    }
+}
