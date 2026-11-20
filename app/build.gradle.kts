@@ -1,7 +1,73 @@
+import java.io.File
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
 }
+
+val releaseVersionName = providers.gradleProperty("versionName").orElse("1.0.0")
+val releaseVersionCode = providers.gradleProperty("versionCode").map { it.toInt() }.orElse(1)
+
+data class ReleaseSigningConfig(
+  val storeFile: File,
+  val storePassword: String,
+  val keyAlias: String,
+  val keyPassword: String,
+)
+
+fun resolveReleaseSigning(): ReleaseSigningConfig? {
+  val envPath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+  val envStorePass = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+  val envAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+  val envKeyPass = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+
+  if (!envPath.isNullOrBlank() &&
+    !envStorePass.isNullOrBlank() &&
+    !envAlias.isNullOrBlank() &&
+    !envKeyPass.isNullOrBlank()
+  ) {
+    val file = File(envPath)
+    if (file.isFile) {
+      return ReleaseSigningConfig(
+        storeFile = file,
+        storePassword = envStorePass,
+        keyAlias = envAlias,
+        keyPassword = envKeyPass,
+      )
+    }
+  }
+
+  val signingDir = rootProject.layout.projectDirectory.dir(".signing")
+  val propsText = providers.fileContents(signingDir.file("signing.properties")).asText.orNull
+    ?.removePrefix("\uFEFF")
+    ?: return null
+
+  val props = Properties().apply { load(StringReader(propsText)) }
+  val storeFileName = props.getProperty("storeFile")?.trim().orEmpty()
+  val storePass = props.getProperty("storePassword")?.trim().orEmpty()
+  val alias = props.getProperty("keyAlias")?.trim().orEmpty()
+  val keyPass = props.getProperty("keyPassword")?.trim().orEmpty()
+
+  if (storeFileName.isEmpty() || storePass.isEmpty() || alias.isEmpty() || keyPass.isEmpty()) {
+    return null
+  }
+
+  val localFile = signingDir.file(storeFileName).asFile
+  return if (localFile.isFile) {
+    ReleaseSigningConfig(
+      storeFile = localFile,
+      storePassword = storePass,
+      keyAlias = alias,
+      keyPassword = keyPass,
+    )
+  } else {
+    null
+  }
+}
+
+val releaseSigning = resolveReleaseSigning()
 
 android {
   namespace = "com.salvatorecodes.focuslauncher"
@@ -10,8 +76,19 @@ android {
     applicationId = "com.salvatorecodes.focuslauncher"
     minSdk = 26
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = releaseVersionCode.get()
+    versionName = releaseVersionName.get()
+  }
+
+  if (releaseSigning != null) {
+    signingConfigs {
+      create("release") {
+        storeFile = releaseSigning.storeFile
+        storePassword = releaseSigning.storePassword
+        keyAlias = releaseSigning.keyAlias
+        keyPassword = releaseSigning.keyPassword
+      }
+    }
   }
 
   buildTypes {
@@ -19,6 +96,9 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (releaseSigning != null) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {

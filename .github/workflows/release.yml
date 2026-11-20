@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Android compile toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up JDK 21 (Gradle runtime)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK 36 and build-tools 36.0.0
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Missing ANDROID_KEYSTORE_BASE64 secret" >&2
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/focus-release.keystore"
+
+      - name: Resolve release version metadata
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG_NAME="${{ inputs.tag }}"
+          else
+            TAG_NAME="${{ github.ref_name }}"
+          fi
+          VERSION_NAME="${TAG_NAME#v}"
+          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+
+      - name: Run unit tests, lint, and build signed release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/focus-release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew testDebugUnitTest lintDebug assembleRelease -PversionName="$VERSION_NAME" --no-daemon --console=plain
+
+      - name: Package and verify signed APK
+        run: |
+          mkdir -p dist
+          APK_OUT="dist/focus-launcher-${TAG_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK_OUT"
+          (cd dist && sha256sum "focus-launcher-${TAG_NAME}.apk" > "focus-launcher-${TAG_NAME}.apk.sha256")
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_FILE="dist/focus-launcher-${TAG_NAME}.apk"
+          SHA_FILE="dist/focus-launcher-${TAG_NAME}.apk.sha256"
+          NOTES_FILE="${{ runner.temp }}/release-notes.md"
+          cat <<'EOF' | sed "s/__TAG__/${TAG_NAME}/g" > "$NOTES_FILE"
+          Minimalist, strictly monochrome, logo-free Android launcher (`Focus __TAG__`).
+
+          ### Install on Android
+          1. Download `focus-launcher-__TAG__.apk` on your phone and open it to install (allow **Install unknown apps** if prompted).
+          2. Open **Focus** and tap **Set Focus as default launcher →** (you can switch back anytime under **Settings → Default home app**).
+          3. *(Optional)* To enable the subtle daily screen time and unlock counter, tap **Enable screen time · Usage access** on Home. On Android 13+, if Usage Access is grayed out as a restricted setting, open **Android Settings → Apps → Focus → ⋮ → Allow restricted settings**, then enable Usage Access.
+          EOF
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_FILE" "$SHA_FILE" --clobber
+          else
+            gh release create "$TAG_NAME" "$APK_FILE" "$SHA_FILE" \
+              --title "Focus ${TAG_NAME}" \
+              --notes-file "$NOTES_FILE"
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/focus-release.keystore"

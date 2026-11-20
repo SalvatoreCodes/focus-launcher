@@ -2,6 +2,14 @@
 
 A lightweight, strictly monochrome, logo-free Android launcher built to reduce mindless phone use while keeping every core Android feature intact.
 
+## Download & Install
+
+Grab the signed release APK (`focus-launcher-v*.apk`) directly from the repository's **Releases** tab on GitHub and open it on your Android phone to install.
+
+1. Open **Focus** and tap **Set Focus as default launcher →** on the home screen (or long-press empty space on Home → **Default home app**). You can switch back to another launcher anytime from the same menu.
+2. Swipe up (or tap **All apps**) to search and launch apps, and long-press any app to pin up to 8 essentials to Home.
+3. *(Optional)* Tap **Enable screen time · Usage access** on Home to enable the daily screen time and unlock counter. On Android 13+, if **Usage access** is grayed out as a restricted setting for sideloaded APKs, open **Android Settings → Apps → Focus → ⋮ → Allow restricted settings**, then return and toggle Usage access on.
+
 ## Design Principles
 
 - **Zero color, zero logos**: Pure achromatic OLED Black (`#000000`) and Paper White (`#FFFFFF`) themes with text-only app rows—no app icons, badges, wallpaper bleed, or visual hooks.
@@ -16,7 +24,7 @@ A lightweight, strictly monochrome, logo-free Android launcher built to reduce m
   - App shortcuts, App Info, and direct uninstall from long-press sheets.
   - Work Profile pause/resume support and Android 15+ Private Space isolation (`ACCESS_HIDDEN_PROFILES`).
 
-## Building
+## Building Locally
 
 Set `JAVA_HOME` to a JDK 17+ or JDK 21 installation (for example, Android Studio's embedded JBR) and ensure `local.properties` points `sdk.dir` to your Android SDK (`compileSdk = 36`, `minSdk = 26`).
 
@@ -27,19 +35,18 @@ Set `JAVA_HOME` to a JDK 17+ or JDK 21 installation (for example, Android Studio
 # Build debug APK
 ./gradlew assembleDebug
 
-# Build minified, resource-shrunk release APK
+# Build R8-minified, resource-shrunk release APK
 ./gradlew assembleRelease
 
 # Run Android Lint
 ./gradlew lintDebug
 ```
 
-## Installing & Setting as Default Launcher
+## Automated Releases
+
+Tagging a semantic version triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to test, lint, build a signed release APK (`~1.35 MB`), generate a `.sha256` checksum, and attach both to the GitHub Release:
 
 ```bash
-adb install app/build/outputs/apk/debug/app-debug.apk
+git tag -a v1.0.1 -m "Focus Launcher v1.0.1"
+git push origin v1.0.1
 ```
-
-Open **Focus**, tap **Set Focus as default launcher →** on the home screen (or open **Settings → Default home app** via long-press on the home screen), and select **Focus**. You can switch back to another launcher anytime from **Settings → Default home app**.
-
-To enable the optional daily screen time and unlock counter, tap **Enable screen time · Usage access** on the home screen (or in **Settings**) and grant **Usage access** for **Focus**.
