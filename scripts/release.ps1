@@ -81,6 +81,7 @@ Minimalist, strictly monochrome, logo-free Android launcher (``Focus $Tag``).
 1. Download ``focus-launcher-$Tag.apk`` on your phone and open it to install (allow **Install unknown apps** if prompted).
 2. Open **Focus**, long-press Home to open **Settings**, and tap **Default home app** to set Focus as your launcher (you can switch back anytime from the same menu).
 3. On Home: tap the bottom-left icon for **Flashlight**, bottom-right for **Camera**, slide right -> left for **All apps**, down -> up for **Google**, and left -> right for your **note-taking app**.
+4. **App Timers (15 / 30 / 60 min):** Choose which apps prompt before opening under **Settings -> App Timers -> Timed apps**, and grant **Auto-close permission** (**Display over other apps**) so expired sessions automatically close back to Home.
 
 **APK SHA-256:** ``$hash``
 "@

@@ -4,6 +4,7 @@ import android.app.Application
 import com.salvatorecodes.focuslauncher.data.AppRepository
 import com.salvatorecodes.focuslauncher.data.FlashlightController
 import com.salvatorecodes.focuslauncher.data.SettingsRepository
+import com.salvatorecodes.focuslauncher.timer.AppTimerManager
 
 class AppContainer(application: Application) {
     val settingsRepository: SettingsRepository by lazy {
@@ -14,6 +15,9 @@ class AppContainer(application: Application) {
     }
     val flashlightController: FlashlightController by lazy {
         FlashlightController(application)
+    }
+    val appTimerManager: AppTimerManager by lazy {
+        AppTimerManager(application)
     }
 }
 

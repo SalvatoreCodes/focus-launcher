@@ -37,9 +37,11 @@ import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusTextScale
 fun AppActionSheet(
     entry: AppEntry,
     isSelectedNoteApp: Boolean,
+    isTimedApp: Boolean,
     shortcuts: List<AppShortcutEntry>,
     onDismiss: () -> Unit,
     onSetAsNoteApp: () -> Unit,
+    onToggleTimedApp: () -> Unit,
     onLaunchShortcut: (AppShortcutEntry) -> Unit,
     onOpenAppInfo: () -> Unit,
     onUninstall: () -> Unit,
@@ -114,6 +116,18 @@ fun AppActionSheet(
                     },
                     enabled = !isSelectedNoteApp,
                     onClick = onSetAsNoteApp,
+                )
+                SheetActionRow(
+                    label = if (isTimedApp) {
+                        "Disable time prompt"
+                    } else {
+                        "Enable time prompt"
+                    },
+                    enabled = true,
+                    onClick = {
+                        onToggleTimedApp()
+                        onDismiss()
+                    },
                 )
             }
 

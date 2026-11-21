@@ -19,6 +19,25 @@ import java.io.IOException
 
 private val Context.focusDataStore: DataStore<Preferences> by preferencesDataStore(name = "focus_settings")
 
+object TimedAppsCodec {
+    fun parse(raw: String?): Set<AppKey> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw
+            .lineSequence()
+            .mapNotNull { AppKey.parse(it) }
+            .toSet()
+    }
+
+    fun serialize(keys: Set<AppKey>): String =
+        keys
+            .map { it.serialize() }
+            .sorted()
+            .joinToString("\n")
+
+    fun toggle(current: Set<AppKey>, key: AppKey): Set<AppKey> =
+        if (key in current) current - key else current + key
+}
+
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -28,6 +47,7 @@ class SettingsRepository(private val context: Context) {
         val AUTO_LAUNCH_SINGLE_MATCH = booleanPreferencesKey("auto_launch_single_match")
         val SHOW_PRIVATE_SPACE = booleanPreferencesKey("show_private_space")
         val NOTE_APP_KEY = stringPreferencesKey("note_app_key")
+        val TIMED_APPS = stringPreferencesKey("timed_apps")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.focusDataStore.data
@@ -50,6 +70,7 @@ class SettingsRepository(private val context: Context) {
                 autoLaunchSingleMatch = prefs[Keys.AUTO_LAUNCH_SINGLE_MATCH] ?: false,
                 showPrivateSpace = prefs[Keys.SHOW_PRIVATE_SPACE] ?: false,
                 noteAppKey = prefs[Keys.NOTE_APP_KEY]?.let { AppKey.parse(it) },
+                timedApps = TimedAppsCodec.parse(prefs[Keys.TIMED_APPS]),
             )
         }
 
@@ -80,6 +101,28 @@ class SettingsRepository(private val context: Context) {
             } else {
                 prefs[Keys.NOTE_APP_KEY] = key.serialize()
             }
+        }
+    }
+
+    suspend fun toggleTimedApp(key: AppKey) {
+        context.focusDataStore.edit { prefs ->
+            val current = TimedAppsCodec.parse(prefs[Keys.TIMED_APPS])
+            val updated = TimedAppsCodec.toggle(current, key)
+            prefs[Keys.TIMED_APPS] = TimedAppsCodec.serialize(updated)
+        }
+    }
+
+    suspend fun setTimedAppEnabled(key: AppKey, enabled: Boolean) {
+        context.focusDataStore.edit { prefs ->
+            val current = TimedAppsCodec.parse(prefs[Keys.TIMED_APPS])
+            val updated = if (enabled) current + key else current - key
+            prefs[Keys.TIMED_APPS] = TimedAppsCodec.serialize(updated)
+        }
+    }
+
+    suspend fun clearTimedApps() {
+        context.focusDataStore.edit { prefs ->
+            prefs.remove(Keys.TIMED_APPS)
         }
     }
 }

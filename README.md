@@ -13,11 +13,15 @@ Grab the signed release APK (`focus-launcher-v*.apk`) directly from the reposito
    - **Slide down → up**: opens **Google**.
    - **Slide left → right**: opens your chosen **note-taking app** (prefers **AFFiNE** when installed, and prompts you to choose an app the first time).
    - **Long-press**: opens **Settings**.
+3. **App Timers (15 / 30 / 60 min)**:
+   - Open **Settings → App Timers → Timed apps** (or long-press any app in **All apps** → **Enable time prompt**) to pick which apps require a timer before opening.
+   - Grant **Display over other apps** under **Settings → App Timers → Auto-close permission** so Focus can automatically close the app and bring you back to Focus Home when time runs out.
 
 ## Design Principles
 
 - **Zero color, zero logos**: Pure achromatic OLED Black (`#000000`) and Paper White (`#FFFFFF`) themes with text-only app rows—no app icons, badges, wallpaper bleed, or visual hooks.
 - **Zero network or camera permissions**: Declares no `INTERNET` or `CAMERA` permission (`CameraManager.setTorchMode` toggles the flashlight without needing camera access).
+- **Intentional app sessions**: Selected apps prompt for **15**, **30**, or **60 minutes** on launch and automatically close back to Focus Home when the timer completes (without interrupting active phone calls).
 - **Search-first drawer & Private Space privacy**:
   - Optional auto-opened keyboard and single-match auto-launch, ranked across exact, prefix, word-boundary, acronym/initials, and substring tiers.
   - **Private Space isolation**: Hidden apps in Android 15+ Private Space never appear in the drawer or regular search results—only when you explicitly search `private` or `private space` (with optional always-show toggle in Settings).
@@ -46,15 +50,15 @@ Set `JAVA_HOME` to a JDK 17+ or JDK 21 installation (for example, Android Studio
 
 ## Releases
 
-Tagging a semantic version triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to test, lint, build a signed release APK (`~1.36 MB`), generate a `.sha256` checksum, and attach both to the GitHub Release:
+Tagging a semantic version triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to test, lint, build a signed release APK, generate a `.sha256` checksum, and attach both to the GitHub Release:
 
 ```bash
-git tag -a v1.1.1 -m "Focus Launcher v1.1.1"
-git push origin v1.1.1
+git tag -a v1.2.1 -m "Focus Launcher v1.2.1"
+git push origin v1.2.1
 ```
 
 If GitHub Actions minutes for private repositories are unavailable, you can build, verify, and publish the signed release directly from Windows using [`scripts/release.ps1`](scripts/release.ps1):
 
 ```powershell
-.\scripts\release.ps1 -Tag v1.1.1 -VersionCode 3
+.\scripts\release.ps1 -Tag v1.2.1 -VersionCode 4
 ```

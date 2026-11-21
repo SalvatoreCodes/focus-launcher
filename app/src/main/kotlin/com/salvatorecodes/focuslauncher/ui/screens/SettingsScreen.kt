@@ -1,5 +1,7 @@
 package com.salvatorecodes.focuslauncher.ui.screens
 
+import android.os.Build
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.model.TextScale
+import com.salvatorecodes.focuslauncher.timer.AppTimerPolicy
 import com.salvatorecodes.focuslauncher.ui.LauncherUiState
 import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusColors
 import com.salvatorecodes.focuslauncher.ui.theme.LocalFocusTextScale
@@ -43,6 +46,10 @@ fun SettingsScreen(
     onSelectTheme: (MonochromeTheme) -> Unit,
     onSelectTextScale: (TextScale) -> Unit,
     onOpenNoteAppPicker: () -> Unit,
+    onOpenTimedApps: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onCancelActiveTimer: () -> Unit,
     onSetAutoOpenKeyboard: (Boolean) -> Unit,
     onSetAutoLaunchSingleMatch: (Boolean) -> Unit,
     onSetShowPrivateSpace: (Boolean) -> Unit,
@@ -138,6 +145,48 @@ fun SettingsScreen(
                 detail = state.noteApp?.label ?: "Ask on swipe",
             )
             SettingsInfoRow(title = "Long-press Home", detail = "Settings")
+
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
+            SettingsSectionHeader("App Timers")
+
+            val timedCount = state.settings.timedApps.size
+            SettingsActionRow(
+                title = "Timed apps",
+                status = when (timedCount) {
+                    0 -> "None"
+                    1 -> "1 app"
+                    else -> "$timedCount apps"
+                },
+                onClick = onOpenTimedApps,
+            )
+
+            SettingsActionRow(
+                title = "Auto-close permission",
+                status = if (state.canDrawOverlays) "Granted" else "Tap to grant",
+                onClick = onOpenOverlaySettings,
+            )
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || !state.hasNotificationPermission) {
+                SettingsActionRow(
+                    title = "Timer notification",
+                    status = if (state.hasNotificationPermission) "Allowed" else "Tap to allow",
+                    onClick = onRequestNotificationPermission,
+                )
+            }
+
+            state.activeTimer?.let { timer ->
+                val remaining = AppTimerPolicy.formatRemaining(
+                    AppTimerPolicy.remainingMillis(
+                        timer.endElapsedRealtimeMillis,
+                        SystemClock.elapsedRealtime(),
+                    ),
+                )
+                SettingsActionRow(
+                    title = "Active · ${timer.appLabel}",
+                    status = "$remaining · End",
+                    onClick = onCancelActiveTimer,
+                )
+            }
 
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
             SettingsSectionHeader("Search & Drawer")

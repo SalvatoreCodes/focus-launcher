@@ -1,5 +1,6 @@
 package com.salvatorecodes.focuslauncher.data
 
+import android.Manifest
 import android.app.SearchManager
 import android.app.role.RoleManager
 import android.content.Context
@@ -11,6 +12,7 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 
 object SystemActions {
 
@@ -45,6 +47,27 @@ object SystemActions {
             }
         }
         return Intent(Settings.ACTION_HOME_SETTINGS)
+    }
+
+    fun canDrawOverlays(context: Context): Boolean = Settings.canDrawOverlays(context)
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun openOverlayPermissionSettings(context: Context) {
+        val candidates = listOf(
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}"),
+            ),
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+        )
+        startFirstAvailable(context, candidates)
     }
 
     fun openHomeSettings(context: Context) {

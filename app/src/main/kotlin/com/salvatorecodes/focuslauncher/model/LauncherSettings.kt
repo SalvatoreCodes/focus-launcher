@@ -18,4 +18,5 @@ data class LauncherSettings(
     val autoLaunchSingleMatch: Boolean = false,
     val showPrivateSpace: Boolean = false,
     val noteAppKey: AppKey? = null,
+    val timedApps: Set<AppKey> = emptySet(),
 )

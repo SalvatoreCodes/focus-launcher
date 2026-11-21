@@ -15,6 +15,7 @@ import com.salvatorecodes.focuslauncher.ui.LauncherUiState
 import com.salvatorecodes.focuslauncher.ui.screens.AppDrawerScreen
 import com.salvatorecodes.focuslauncher.ui.screens.HomeScreen
 import com.salvatorecodes.focuslauncher.ui.screens.SettingsScreen
+import com.salvatorecodes.focuslauncher.ui.screens.TimedAppsScreen
 import com.salvatorecodes.focuslauncher.ui.theme.FocusTheme
 
 private fun sampleApps(): List<AppEntry> {
@@ -39,12 +40,14 @@ private fun sampleUiState(
             theme = theme,
             autoOpenKeyboard = false,
             noteAppKey = apps.first().key,
+            timedApps = setOf(apps[2].key),
         ),
         appsState = InstalledAppsState(regularApps = apps, isLoaded = true),
         filteredRegularApps = apps,
         noteApp = apps.first(),
         flashlightState = FlashlightState(isAvailable = true, isOn = flashOn),
         isDefaultHome = true,
+        canDrawOverlays = true,
     )
 }
 
@@ -116,12 +119,31 @@ fun SettingsScreenPreview() {
             onSelectTheme = {},
             onSelectTextScale = {},
             onOpenNoteAppPicker = {},
+            onOpenTimedApps = {},
+            onOpenOverlaySettings = {},
+            onRequestNotificationPermission = {},
+            onCancelActiveTimer = {},
             onSetAutoOpenKeyboard = {},
             onSetAutoLaunchSingleMatch = {},
             onSetShowPrivateSpace = {},
             onOpenDefaultHome = {},
             onOpenDigitalWellbeing = {},
             onOpenDeviceSettings = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun TimedAppsScreenPreview() {
+    val state = sampleUiState(MonochromeTheme.OLED_BLACK)
+    FocusTheme(theme = state.settings.theme) {
+        TimedAppsScreen(
+            state = state,
+            onBack = {},
+            onToggleTimedApp = {},
+            onClearAll = {},
+            onOpenOverlaySettings = {},
         )
     }
 }

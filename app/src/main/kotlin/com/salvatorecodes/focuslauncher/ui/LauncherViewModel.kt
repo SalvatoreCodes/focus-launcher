@@ -1,6 +1,7 @@
 package com.salvatorecodes.focuslauncher.ui
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -18,6 +19,9 @@ import com.salvatorecodes.focuslauncher.model.InstalledAppsState
 import com.salvatorecodes.focuslauncher.model.LauncherSettings
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.model.TextScale
+import com.salvatorecodes.focuslauncher.timer.ActiveAppTimer
+import com.salvatorecodes.focuslauncher.timer.AppTimerManager
+import com.salvatorecodes.focuslauncher.timer.AppTimerPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +33,22 @@ enum class LauncherDestination {
     HOME,
     DRAWER,
     SETTINGS,
+    TIMED_APPS,
+}
+
+sealed interface PendingTimerLaunch {
+    val appEntry: AppEntry
+
+    data class App(val entry: AppEntry) : PendingTimerLaunch {
+        override val appEntry: AppEntry get() = entry
+    }
+
+    data class Shortcut(
+        val shortcut: AppShortcutEntry,
+        val parentEntry: AppEntry,
+    ) : PendingTimerLaunch {
+        override val appEntry: AppEntry get() = parentEntry
+    }
 }
 
 data class LauncherUiState(
@@ -44,9 +64,14 @@ data class LauncherUiState(
     val noteApp: AppEntry? = null,
     val showNoteAppPicker: Boolean = false,
     val launchAfterNotePick: Boolean = false,
+    val pendingTimerLaunch: PendingTimerLaunch? = null,
+    val activeTimer: ActiveAppTimer? = null,
+    val expiredTimerAppLabel: String? = null,
     val currentTimeMillis: Long = System.currentTimeMillis(),
     val flashlightState: FlashlightState = FlashlightState(),
     val isDefaultHome: Boolean = true,
+    val canDrawOverlays: Boolean = false,
+    val hasNotificationPermission: Boolean = true,
 )
 
 private data class TransientState(
@@ -57,8 +82,12 @@ private data class TransientState(
     val selectedAppShortcuts: List<AppShortcutEntry> = emptyList(),
     val showNoteAppPicker: Boolean = false,
     val launchAfterNotePick: Boolean = false,
+    val pendingTimerLaunch: PendingTimerLaunch? = null,
+    val expiredTimerAppLabel: String? = null,
     val currentTimeMillis: Long = System.currentTimeMillis(),
     val isDefaultHome: Boolean = true,
+    val canDrawOverlays: Boolean = false,
+    val hasNotificationPermission: Boolean = true,
 )
 
 class LauncherViewModel(
@@ -66,10 +95,15 @@ class LauncherViewModel(
     private val appRepository: AppRepository,
     private val settingsRepository: SettingsRepository,
     private val flashlightController: FlashlightController,
+    private val appTimerManager: AppTimerManager,
 ) : ViewModel() {
 
     private val transientState = MutableStateFlow(
-        TransientState(isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext)),
+        TransientState(
+            isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
+            canDrawOverlays = SystemActions.canDrawOverlays(appContext),
+            hasNotificationPermission = SystemActions.hasNotificationPermission(appContext),
+        ),
     )
 
     private var latestSettings: LauncherSettings = LauncherSettings()
@@ -79,7 +113,8 @@ class LauncherViewModel(
         settingsRepository.settingsFlow,
         appRepository.appsState,
         flashlightController.state,
-    ) { transient, settings, appsState, flashlightState ->
+        appTimerManager.activeTimer,
+    ) { transient, settings, appsState, flashlightState, activeTimer ->
         latestSettings = settings
 
         val noteApp = settings.noteAppKey?.let { key ->
@@ -120,16 +155,24 @@ class LauncherViewModel(
             noteApp = noteApp,
             showNoteAppPicker = transient.showNoteAppPicker,
             launchAfterNotePick = transient.launchAfterNotePick,
+            pendingTimerLaunch = transient.pendingTimerLaunch,
+            activeTimer = activeTimer,
+            expiredTimerAppLabel = transient.expiredTimerAppLabel,
             currentTimeMillis = transient.currentTimeMillis,
             flashlightState = flashlightState,
             isDefaultHome = transient.isDefaultHome,
+            canDrawOverlays = transient.canDrawOverlays,
+            hasNotificationPermission = transient.hasNotificationPermission,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LauncherUiState(
             flashlightState = flashlightController.state.value,
+            activeTimer = appTimerManager.activeTimer.value,
             isDefaultHome = transientState.value.isDefaultHome,
+            canDrawOverlays = transientState.value.canDrawOverlays,
+            hasNotificationPermission = transientState.value.hasNotificationPermission,
         ),
     )
 
@@ -140,15 +183,19 @@ class LauncherViewModel(
             selectedAppShortcuts = emptyList(),
             showNoteAppPicker = false,
             launchAfterNotePick = false,
+            pendingTimerLaunch = null,
         )
     }
 
     fun openSettings() {
         val current = transientState.value
-        val returnTo = if (current.destination == LauncherDestination.SETTINGS) {
-            current.settingsReturnDestination
-        } else {
-            current.destination
+        val returnTo = when (current.destination) {
+            LauncherDestination.SETTINGS,
+            LauncherDestination.TIMED_APPS,
+            -> current.settingsReturnDestination
+            LauncherDestination.HOME,
+            LauncherDestination.DRAWER,
+            -> current.destination
         }
         transientState.value = current.copy(
             destination = LauncherDestination.SETTINGS,
@@ -157,6 +204,7 @@ class LauncherViewModel(
             selectedAppShortcuts = emptyList(),
             showNoteAppPicker = false,
             launchAfterNotePick = false,
+            pendingTimerLaunch = null,
         )
         refreshSystemState()
     }
@@ -167,6 +215,20 @@ class LauncherViewModel(
             destination = current.settingsReturnDestination,
             showNoteAppPicker = false,
             launchAfterNotePick = false,
+            pendingTimerLaunch = null,
+        )
+    }
+
+    fun openTimedAppsSettings() {
+        transientState.value = transientState.value.copy(
+            destination = LauncherDestination.TIMED_APPS,
+        )
+        refreshSystemState()
+    }
+
+    fun closeTimedAppsSettings() {
+        transientState.value = transientState.value.copy(
+            destination = LauncherDestination.SETTINGS,
         )
     }
 
@@ -179,11 +241,16 @@ class LauncherViewModel(
             selectedAppShortcuts = emptyList(),
             showNoteAppPicker = false,
             launchAfterNotePick = false,
+            pendingTimerLaunch = null,
         )
     }
 
     fun toggleFlashlight() {
         flashlightController.toggle()
+    }
+
+    fun cancelActiveTimer() {
+        appTimerManager.cancelTimer()
     }
 
     fun onSwipeLeftToRight() {
@@ -193,8 +260,8 @@ class LauncherViewModel(
         } else {
             null
         }
-        if (entry != null && appRepository.launchApp(entry)) {
-            returnHome()
+        if (entry != null) {
+            launchApp(entry)
             return
         }
         transientState.value = transientState.value.copy(
@@ -248,6 +315,8 @@ class LauncherViewModel(
         val current = transientState.value
         val privateQuery = PrivateSpaceQuery.parsePrivateSpaceQuery(newQuery)
         val isTypingForward = newQuery.trim().length > current.searchQuery.trim().length
+        transientState.value = current.copy(searchQuery = newQuery)
+
         if (latestSettings.autoLaunchSingleMatch &&
             !privateQuery.showPrivateSpace &&
             isTypingForward &&
@@ -257,12 +326,10 @@ class LauncherViewModel(
                 items = appRepository.appsState.value.regularApps.map { SearchableItem(it, it.label) },
                 rawQuery = newQuery,
             )
-            if (regularMatches.size == 1 && appRepository.launchApp(regularMatches.first())) {
-                returnHome()
-                return
+            if (regularMatches.size == 1) {
+                launchApp(regularMatches.first())
             }
         }
-        transientState.value = current.copy(searchQuery = newQuery)
     }
 
     fun launchTopSearchMatch() {
@@ -273,12 +340,22 @@ class LauncherViewModel(
         } else {
             state.filteredRegularApps.firstOrNull()
         }
-        if (target != null && appRepository.launchApp(target)) {
-            returnHome()
+        if (target != null) {
+            launchApp(target)
         }
     }
 
     fun launchApp(entry: AppEntry) {
+        if (entry.key in latestSettings.timedApps) {
+            transientState.value = transientState.value.copy(
+                pendingTimerLaunch = PendingTimerLaunch.App(entry),
+                selectedAppForSheet = null,
+                selectedAppShortcuts = emptyList(),
+            )
+            refreshSystemState()
+            return
+        }
+        appTimerManager.cancelTimer()
         if (appRepository.launchApp(entry)) {
             returnHome()
         }
@@ -305,9 +382,61 @@ class LauncherViewModel(
     }
 
     fun launchShortcut(shortcut: AppShortcutEntry) {
+        val parent = transientState.value.selectedAppForSheet
+        if (parent != null && parent.key in latestSettings.timedApps) {
+            transientState.value = transientState.value.copy(
+                selectedAppForSheet = null,
+                selectedAppShortcuts = emptyList(),
+                pendingTimerLaunch = PendingTimerLaunch.Shortcut(shortcut, parent),
+            )
+            refreshSystemState()
+            return
+        }
+        appTimerManager.cancelTimer()
         if (appRepository.startShortcut(shortcut)) {
             returnHome()
         }
+    }
+
+    fun confirmTimerDuration(minutes: Int) {
+        val pending = transientState.value.pendingTimerLaunch ?: return
+        transientState.value = transientState.value.copy(pendingTimerLaunch = null)
+        appTimerManager.startTimer(pending.appEntry, minutes)
+        val launched = executePendingLaunch(pending)
+        if (launched) {
+            returnHome()
+        } else {
+            appTimerManager.cancelTimer()
+        }
+    }
+
+    fun continueActiveTimer() {
+        val pending = transientState.value.pendingTimerLaunch ?: return
+        val active = appTimerManager.activeTimer.value
+        val hasRemaining = active != null &&
+            active.appKey == pending.appEntry.key &&
+            AppTimerPolicy.remainingMillis(active.endElapsedRealtimeMillis, SystemClock.elapsedRealtime()) > 0L
+        if (!hasRemaining) {
+            appTimerManager.cancelTimer()
+            return
+        }
+        transientState.value = transientState.value.copy(pendingTimerLaunch = null)
+        if (executePendingLaunch(pending)) {
+            returnHome()
+        }
+    }
+
+    fun dismissTimerPrompt() {
+        transientState.value = transientState.value.copy(pendingTimerLaunch = null)
+    }
+
+    fun onTimerExpiredBanner(appLabel: String) {
+        returnHome()
+        transientState.value = transientState.value.copy(expiredTimerAppLabel = appLabel)
+    }
+
+    fun dismissExpiredTimerBanner() {
+        transientState.value = transientState.value.copy(expiredTimerAppLabel = null)
     }
 
     fun openAppInfo(entry: AppEntry) {
@@ -340,6 +469,8 @@ class LauncherViewModel(
         transientState.value = transientState.value.copy(
             currentTimeMillis = System.currentTimeMillis(),
             isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
+            canDrawOverlays = SystemActions.canDrawOverlays(appContext),
+            hasNotificationPermission = SystemActions.hasNotificationPermission(appContext),
         )
     }
 
@@ -363,11 +494,35 @@ class LauncherViewModel(
         viewModelScope.launch { settingsRepository.setShowPrivateSpace(enabled) }
     }
 
+    fun toggleTimedApp(entry: AppEntry) {
+        if (appTimerManager.activeTimer.value?.appKey == entry.key &&
+            entry.key in latestSettings.timedApps
+        ) {
+            appTimerManager.cancelTimer()
+        }
+        viewModelScope.launch {
+            settingsRepository.toggleTimedApp(entry.key)
+        }
+    }
+
+    fun clearTimedApps() {
+        appTimerManager.cancelTimer()
+        viewModelScope.launch {
+            settingsRepository.clearTimedApps()
+        }
+    }
+
+    private fun executePendingLaunch(pending: PendingTimerLaunch): Boolean = when (pending) {
+        is PendingTimerLaunch.App -> appRepository.launchApp(pending.entry)
+        is PendingTimerLaunch.Shortcut -> appRepository.startShortcut(pending.shortcut)
+    }
+
     class Factory(
         private val appContext: Context,
         private val appRepository: AppRepository,
         private val settingsRepository: SettingsRepository,
         private val flashlightController: FlashlightController,
+        private val appTimerManager: AppTimerManager,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -376,6 +531,7 @@ class LauncherViewModel(
                 appRepository = appRepository,
                 settingsRepository = settingsRepository,
                 flashlightController = flashlightController,
+                appTimerManager = appTimerManager,
             ) as T
         }
     }

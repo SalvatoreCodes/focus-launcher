@@ -1,11 +1,14 @@
 package com.salvatorecodes.focuslauncher
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -26,13 +29,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.salvatorecodes.focuslauncher.data.SystemActions
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
+import com.salvatorecodes.focuslauncher.timer.AppTimerPolicy
+import com.salvatorecodes.focuslauncher.timer.AppTimerService
 import com.salvatorecodes.focuslauncher.ui.LauncherDestination
 import com.salvatorecodes.focuslauncher.ui.LauncherViewModel
 import com.salvatorecodes.focuslauncher.ui.components.AppActionSheet
+import com.salvatorecodes.focuslauncher.ui.components.AppTimerPromptSheet
 import com.salvatorecodes.focuslauncher.ui.components.NoteAppPickerSheet
+import com.salvatorecodes.focuslauncher.ui.components.TimerExpiredSheet
 import com.salvatorecodes.focuslauncher.ui.screens.AppDrawerScreen
 import com.salvatorecodes.focuslauncher.ui.screens.HomeScreen
 import com.salvatorecodes.focuslauncher.ui.screens.SettingsScreen
+import com.salvatorecodes.focuslauncher.ui.screens.TimedAppsScreen
 import com.salvatorecodes.focuslauncher.ui.theme.FocusTheme
 
 class MainActivity : ComponentActivity() {
@@ -44,6 +52,7 @@ class MainActivity : ComponentActivity() {
             appRepository = container.appRepository,
             settingsRepository = container.settingsRepository,
             flashlightController = container.flashlightController,
+            appTimerManager = container.appTimerManager,
         )
     }
 
@@ -53,14 +62,23 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        handleIncomingIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
-            val flashlightController = (application as FocusApplication).container.flashlightController
+            val container = (application as FocusApplication).container
+            val flashlightController = container.flashlightController
+            val appTimerManager = container.appTimerManager
 
             val roleRequestLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult(),
+            ) {
+                viewModel.refreshSystemState()
+            }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
             ) {
                 viewModel.refreshSystemState()
             }
@@ -77,7 +95,12 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_START -> flashlightController.start()
-                        Lifecycle.Event.ON_RESUME -> viewModel.refreshSystemState()
+                        Lifecycle.Event.ON_RESUME -> {
+                            appTimerManager.setFocusInForeground(true)
+                            viewModel.refreshSystemState()
+                        }
+
+                        Lifecycle.Event.ON_PAUSE -> appTimerManager.setFocusInForeground(false)
                         Lifecycle.Event.ON_STOP -> flashlightController.stop()
                         else -> Unit
                     }
@@ -102,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 )
 
                 onDispose {
+                    appTimerManager.setFocusInForeground(false)
                     flashlightController.stop()
                     lifecycleOwner.lifecycle.removeObserver(observer)
                     runCatching { unregisterReceiver(timeReceiver) }
@@ -110,8 +134,11 @@ class MainActivity : ComponentActivity() {
 
             BackHandler(enabled = true) {
                 when {
+                    uiState.expiredTimerAppLabel != null -> viewModel.dismissExpiredTimerBanner()
+                    uiState.pendingTimerLaunch != null -> viewModel.dismissTimerPrompt()
                     uiState.showNoteAppPicker -> viewModel.dismissNoteAppPicker()
                     uiState.selectedAppForSheet != null -> viewModel.dismissAppMenu()
+                    uiState.destination == LauncherDestination.TIMED_APPS -> viewModel.closeTimedAppsSettings()
                     uiState.destination == LauncherDestination.SETTINGS -> viewModel.closeSettings()
                     uiState.destination == LauncherDestination.DRAWER -> {
                         if (uiState.searchQuery.isNotEmpty()) {
@@ -134,13 +161,19 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             state = uiState,
                             onOpenDrawer = viewModel::openDrawer,
-                            onOpenGoogle = { SystemActions.openGoogle(this@MainActivity) },
+                            onOpenGoogle = {
+                                viewModel.cancelActiveTimer()
+                                SystemActions.openGoogle(this@MainActivity)
+                            },
                             onOpenNoteApp = viewModel::onSwipeLeftToRight,
                             onOpenSettings = viewModel::openSettings,
                             onOpenClock = { SystemActions.openClock(this@MainActivity) },
                             onOpenCalendar = { SystemActions.openCalendar(this@MainActivity) },
                             onToggleFlashlight = viewModel::toggleFlashlight,
-                            onOpenCamera = { SystemActions.openCamera(this@MainActivity) },
+                            onOpenCamera = {
+                                viewModel.cancelActiveTimer()
+                                SystemActions.openCamera(this@MainActivity)
+                            },
                         )
                     }
 
@@ -165,6 +198,16 @@ class MainActivity : ComponentActivity() {
                             onSelectTheme = viewModel::setTheme,
                             onSelectTextScale = viewModel::setTextScale,
                             onOpenNoteAppPicker = viewModel::openNoteAppPickerFromSettings,
+                            onOpenTimedApps = viewModel::openTimedAppsSettings,
+                            onOpenOverlaySettings = {
+                                SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                            },
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            onCancelActiveTimer = viewModel::cancelActiveTimer,
                             onSetAutoOpenKeyboard = viewModel::setAutoOpenKeyboard,
                             onSetAutoLaunchSingleMatch = viewModel::setAutoLaunchSingleMatch,
                             onSetShowPrivateSpace = viewModel::setShowPrivateSpace,
@@ -187,6 +230,18 @@ class MainActivity : ComponentActivity() {
                             onOpenDeviceSettings = { SystemActions.openDeviceSettings(this@MainActivity) },
                         )
                     }
+
+                    LauncherDestination.TIMED_APPS -> {
+                        TimedAppsScreen(
+                            state = uiState,
+                            onBack = viewModel::closeTimedAppsSettings,
+                            onToggleTimedApp = viewModel::toggleTimedApp,
+                            onClearAll = viewModel::clearTimedApps,
+                            onOpenOverlaySettings = {
+                                SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                            },
+                        )
+                    }
                 }
 
                 val selectedApp = uiState.selectedAppForSheet
@@ -194,9 +249,11 @@ class MainActivity : ComponentActivity() {
                     AppActionSheet(
                         entry = selectedApp,
                         isSelectedNoteApp = uiState.settings.noteAppKey == selectedApp.key,
+                        isTimedApp = selectedApp.key in uiState.settings.timedApps,
                         shortcuts = uiState.selectedAppShortcuts,
                         onDismiss = viewModel::dismissAppMenu,
                         onSetAsNoteApp = { viewModel.setNoteAppFromSheet(selectedApp) },
+                        onToggleTimedApp = { viewModel.toggleTimedApp(selectedApp) },
                         onLaunchShortcut = viewModel::launchShortcut,
                         onOpenAppInfo = { viewModel.openAppInfo(selectedApp) },
                         onUninstall = { viewModel.uninstallApp(selectedApp) },
@@ -216,6 +273,41 @@ class MainActivity : ComponentActivity() {
                         onDismiss = viewModel::dismissNoteAppPicker,
                     )
                 }
+
+                val pendingTimer = uiState.pendingTimerLaunch
+                if (pendingTimer != null) {
+                    val activeTimer = uiState.activeTimer
+                    val activeRemainingText = if (activeTimer != null &&
+                        activeTimer.appKey == pendingTimer.appEntry.key
+                    ) {
+                        val remaining = AppTimerPolicy.remainingMillis(
+                            endElapsedRealtimeMillis = activeTimer.endElapsedRealtimeMillis,
+                            nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                        )
+                        if (remaining > 0L) AppTimerPolicy.formatRemaining(remaining) else null
+                    } else {
+                        null
+                    }
+                    AppTimerPromptSheet(
+                        appLabel = pendingTimer.appEntry.label,
+                        canDrawOverlays = uiState.canDrawOverlays,
+                        activeTimerRemainingText = activeRemainingText,
+                        onSelectMinutes = viewModel::confirmTimerDuration,
+                        onContinueActive = viewModel::continueActiveTimer,
+                        onGrantOverlayPermission = {
+                            SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                        },
+                        onDismiss = viewModel::dismissTimerPrompt,
+                    )
+                }
+
+                val expiredAppLabel = uiState.expiredTimerAppLabel
+                if (expiredAppLabel != null) {
+                    TimerExpiredSheet(
+                        appLabel = expiredAppLabel,
+                        onDismiss = viewModel::dismissExpiredTimerBanner,
+                    )
+                }
             }
         }
     }
@@ -225,6 +317,17 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         WindowCompat.getInsetsController(window, window.decorView)
             .hide(WindowInsetsCompat.Type.ime())
-        viewModel.returnHome()
+        if (!handleIncomingIntent(intent)) {
+            viewModel.returnHome()
+        }
+    }
+
+    private fun handleIncomingIntent(intent: Intent?): Boolean {
+        val expiredLabel = intent?.getStringExtra(AppTimerService.EXTRA_EXPIRED_APP_LABEL)
+            ?.takeIf { it.isNotBlank() }
+            ?: return false
+        intent.removeExtra(AppTimerService.EXTRA_EXPIRED_APP_LABEL)
+        viewModel.onTimerExpiredBanner(expiredLabel)
+        return true
     }
 }
