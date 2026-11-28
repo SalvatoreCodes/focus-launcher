@@ -39,6 +39,7 @@ import com.salvatorecodes.focuslauncher.ui.components.NoteAppPickerSheet
 import com.salvatorecodes.focuslauncher.ui.components.TimerExpiredSheet
 import com.salvatorecodes.focuslauncher.ui.screens.AppDrawerScreen
 import com.salvatorecodes.focuslauncher.ui.screens.HomeScreen
+import com.salvatorecodes.focuslauncher.ui.screens.MindChallengeScreen
 import com.salvatorecodes.focuslauncher.ui.screens.SettingsScreen
 import com.salvatorecodes.focuslauncher.ui.screens.TimedAppsScreen
 import com.salvatorecodes.focuslauncher.ui.theme.FocusTheme
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
             BackHandler(enabled = true) {
                 when {
                     uiState.expiredTimerAppLabel != null -> viewModel.dismissExpiredTimerBanner()
+                    uiState.challengeSession != null -> viewModel.dismissChallenge()
                     uiState.pendingTimerLaunch != null -> viewModel.dismissTimerPrompt()
                     uiState.showNoteAppPicker -> viewModel.dismissNoteAppPicker()
                     uiState.selectedAppForSheet != null -> viewModel.dismissAppMenu()
@@ -156,157 +158,172 @@ class MainActivity : ComponentActivity() {
                 theme = uiState.settings.theme,
                 textScale = uiState.settings.textScale,
             ) {
-                when (uiState.destination) {
-                    LauncherDestination.HOME -> {
-                        HomeScreen(
-                            state = uiState,
-                            onOpenDrawer = viewModel::openDrawer,
-                            onOpenGoogle = {
-                                viewModel.cancelActiveTimer()
-                                SystemActions.openGoogle(this@MainActivity)
-                            },
-                            onOpenNoteApp = viewModel::onSwipeLeftToRight,
-                            onOpenSettings = viewModel::openSettings,
-                            onOpenClock = { SystemActions.openClock(this@MainActivity) },
-                            onOpenCalendar = { SystemActions.openCalendar(this@MainActivity) },
-                            onToggleFlashlight = viewModel::toggleFlashlight,
-                            onOpenCamera = {
-                                viewModel.cancelActiveTimer()
-                                SystemActions.openCamera(this@MainActivity)
-                            },
-                        )
-                    }
+                val activeChallenge = uiState.challengeSession
+                if (activeChallenge != null) {
+                    MindChallengeScreen(
+                        session = activeChallenge,
+                        onSubmitNumeric = viewModel::submitNumericChallengeAnswer,
+                        onSubmitChoice = viewModel::submitMultipleChoiceAnswer,
+                        onNextPractice = viewModel::nextPracticeChallenge,
+                        onDismiss = viewModel::dismissChallenge,
+                    )
+                } else {
+                    when (uiState.destination) {
+                        LauncherDestination.HOME -> {
+                            HomeScreen(
+                                state = uiState,
+                                onOpenDrawer = viewModel::openDrawer,
+                                onOpenGoogle = {
+                                    viewModel.cancelActiveTimer()
+                                    SystemActions.openGoogle(this@MainActivity)
+                                },
+                                onOpenNoteApp = viewModel::onSwipeLeftToRight,
+                                onOpenSettings = viewModel::openSettings,
+                                onOpenClock = { SystemActions.openClock(this@MainActivity) },
+                                onOpenCalendar = { SystemActions.openCalendar(this@MainActivity) },
+                                onToggleFlashlight = viewModel::toggleFlashlight,
+                                onOpenCamera = {
+                                    viewModel.cancelActiveTimer()
+                                    SystemActions.openCamera(this@MainActivity)
+                                },
+                            )
+                        }
 
-                    LauncherDestination.DRAWER -> {
-                        AppDrawerScreen(
-                            state = uiState,
-                            onQueryChange = viewModel::onSearchQueryChange,
-                            onLaunchTopMatch = viewModel::launchTopSearchMatch,
-                            onLaunchApp = viewModel::launchApp,
-                            onOpenAppMenu = viewModel::openAppMenu,
-                            onToggleWorkProfile = viewModel::toggleWorkProfilePause,
-                            onTogglePrivateSpace = viewModel::togglePrivateSpaceLock,
-                            onBackHome = viewModel::returnHome,
-                            onOpenSettings = viewModel::openSettings,
-                        )
-                    }
+                        LauncherDestination.DRAWER -> {
+                            AppDrawerScreen(
+                                state = uiState,
+                                onQueryChange = viewModel::onSearchQueryChange,
+                                onLaunchTopMatch = viewModel::launchTopSearchMatch,
+                                onLaunchApp = viewModel::launchApp,
+                                onOpenAppMenu = viewModel::openAppMenu,
+                                onToggleWorkProfile = viewModel::toggleWorkProfilePause,
+                                onTogglePrivateSpace = viewModel::togglePrivateSpaceLock,
+                                onBackHome = viewModel::returnHome,
+                                onOpenSettings = viewModel::openSettings,
+                            )
+                        }
 
-                    LauncherDestination.SETTINGS -> {
-                        SettingsScreen(
-                            state = uiState,
-                            onBack = viewModel::closeSettings,
-                            onSelectTheme = viewModel::setTheme,
-                            onSelectTextScale = viewModel::setTextScale,
-                            onOpenNoteAppPicker = viewModel::openNoteAppPickerFromSettings,
-                            onOpenTimedApps = viewModel::openTimedAppsSettings,
-                            onOpenOverlaySettings = {
-                                SystemActions.openOverlayPermissionSettings(this@MainActivity)
-                            },
-                            onRequestNotificationPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                            onCancelActiveTimer = viewModel::cancelActiveTimer,
-                            onSetAutoOpenKeyboard = viewModel::setAutoOpenKeyboard,
-                            onSetAutoLaunchSingleMatch = viewModel::setAutoLaunchSingleMatch,
-                            onSetShowPrivateSpace = viewModel::setShowPrivateSpace,
-                            onOpenDefaultHome = {
-                                if (!uiState.isDefaultHome) {
-                                    val launched = runCatching {
-                                        roleRequestLauncher.launch(
-                                            SystemActions.createDefaultHomeIntent(this@MainActivity),
-                                        )
-                                        true
-                                    }.getOrDefault(false)
-                                    if (!launched) {
+                        LauncherDestination.SETTINGS -> {
+                            SettingsScreen(
+                                state = uiState,
+                                onBack = viewModel::closeSettings,
+                                onSelectTheme = viewModel::setTheme,
+                                onSelectTextScale = viewModel::setTextScale,
+                                onOpenNoteAppPicker = viewModel::openNoteAppPickerFromSettings,
+                                onOpenTimedApps = viewModel::openTimedAppsSettings,
+                                onOpenOverlaySettings = {
+                                    SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                                },
+                                onRequestNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                onCancelActiveTimer = viewModel::cancelActiveTimer,
+                                onSetMindChallengeEnabled = viewModel::setMindChallengeEnabled,
+                                onSelectMindChallengeDifficulty = viewModel::setMindChallengeDifficulty,
+                                onToggleMindChallengeCategory = viewModel::toggleMindChallengeCategory,
+                                onStartPracticeChallenge = viewModel::startPracticeChallenge,
+                                onSetAutoOpenKeyboard = viewModel::setAutoOpenKeyboard,
+                                onSetAutoLaunchSingleMatch = viewModel::setAutoLaunchSingleMatch,
+                                onSetShowPrivateSpace = viewModel::setShowPrivateSpace,
+                                onOpenDefaultHome = {
+                                    if (!uiState.isDefaultHome) {
+                                        val launched = runCatching {
+                                            roleRequestLauncher.launch(
+                                                SystemActions.createDefaultHomeIntent(this@MainActivity),
+                                            )
+                                            true
+                                        }.getOrDefault(false)
+                                        if (!launched) {
+                                            SystemActions.openHomeSettings(this@MainActivity)
+                                        }
+                                    } else {
                                         SystemActions.openHomeSettings(this@MainActivity)
                                     }
-                                } else {
-                                    SystemActions.openHomeSettings(this@MainActivity)
-                                }
-                            },
-                            onOpenDigitalWellbeing = { SystemActions.openDigitalWellbeing(this@MainActivity) },
-                            onOpenDeviceSettings = { SystemActions.openDeviceSettings(this@MainActivity) },
+                                },
+                                onOpenDigitalWellbeing = { SystemActions.openDigitalWellbeing(this@MainActivity) },
+                                onOpenDeviceSettings = { SystemActions.openDeviceSettings(this@MainActivity) },
+                            )
+                        }
+
+                        LauncherDestination.TIMED_APPS -> {
+                            TimedAppsScreen(
+                                state = uiState,
+                                onBack = viewModel::closeTimedAppsSettings,
+                                onToggleTimedApp = viewModel::toggleTimedApp,
+                                onClearAll = viewModel::clearTimedApps,
+                                onOpenOverlaySettings = {
+                                    SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                                },
+                            )
+                        }
+                    }
+
+                    val selectedApp = uiState.selectedAppForSheet
+                    if (selectedApp != null) {
+                        AppActionSheet(
+                            entry = selectedApp,
+                            isSelectedNoteApp = uiState.settings.noteAppKey == selectedApp.key,
+                            isTimedApp = selectedApp.key in uiState.settings.timedApps,
+                            shortcuts = uiState.selectedAppShortcuts,
+                            onDismiss = viewModel::dismissAppMenu,
+                            onSetAsNoteApp = { viewModel.setNoteAppFromSheet(selectedApp) },
+                            onToggleTimedApp = { viewModel.toggleTimedApp(selectedApp) },
+                            onLaunchShortcut = viewModel::launchShortcut,
+                            onOpenAppInfo = { viewModel.openAppInfo(selectedApp) },
+                            onUninstall = { viewModel.uninstallApp(selectedApp) },
                         )
                     }
 
-                    LauncherDestination.TIMED_APPS -> {
-                        TimedAppsScreen(
-                            state = uiState,
-                            onBack = viewModel::closeTimedAppsSettings,
-                            onToggleTimedApp = viewModel::toggleTimedApp,
-                            onClearAll = viewModel::clearTimedApps,
-                            onOpenOverlaySettings = {
-                                SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                    if (uiState.showNoteAppPicker) {
+                        NoteAppPickerSheet(
+                            apps = uiState.appsState.regularApps,
+                            selectedKey = uiState.settings.noteAppKey,
+                            onSelect = viewModel::selectNoteApp,
+                            onClear = if (uiState.destination == LauncherDestination.SETTINGS) {
+                                viewModel::clearNoteApp
+                            } else {
+                                null
                             },
+                            onDismiss = viewModel::dismissNoteAppPicker,
                         )
                     }
-                }
 
-                val selectedApp = uiState.selectedAppForSheet
-                if (selectedApp != null) {
-                    AppActionSheet(
-                        entry = selectedApp,
-                        isSelectedNoteApp = uiState.settings.noteAppKey == selectedApp.key,
-                        isTimedApp = selectedApp.key in uiState.settings.timedApps,
-                        shortcuts = uiState.selectedAppShortcuts,
-                        onDismiss = viewModel::dismissAppMenu,
-                        onSetAsNoteApp = { viewModel.setNoteAppFromSheet(selectedApp) },
-                        onToggleTimedApp = { viewModel.toggleTimedApp(selectedApp) },
-                        onLaunchShortcut = viewModel::launchShortcut,
-                        onOpenAppInfo = { viewModel.openAppInfo(selectedApp) },
-                        onUninstall = { viewModel.uninstallApp(selectedApp) },
-                    )
-                }
-
-                if (uiState.showNoteAppPicker) {
-                    NoteAppPickerSheet(
-                        apps = uiState.appsState.regularApps,
-                        selectedKey = uiState.settings.noteAppKey,
-                        onSelect = viewModel::selectNoteApp,
-                        onClear = if (uiState.destination == LauncherDestination.SETTINGS) {
-                            viewModel::clearNoteApp
+                    val pendingTimer = uiState.pendingTimerLaunch
+                    if (pendingTimer != null) {
+                        val activeTimer = uiState.activeTimer
+                        val activeRemainingText = if (activeTimer != null &&
+                            activeTimer.appKey == pendingTimer.appEntry.key
+                        ) {
+                            val remaining = AppTimerPolicy.remainingMillis(
+                                endElapsedRealtimeMillis = activeTimer.endElapsedRealtimeMillis,
+                                nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                            )
+                            if (remaining > 0L) AppTimerPolicy.formatRemaining(remaining) else null
                         } else {
                             null
-                        },
-                        onDismiss = viewModel::dismissNoteAppPicker,
-                    )
-                }
-
-                val pendingTimer = uiState.pendingTimerLaunch
-                if (pendingTimer != null) {
-                    val activeTimer = uiState.activeTimer
-                    val activeRemainingText = if (activeTimer != null &&
-                        activeTimer.appKey == pendingTimer.appEntry.key
-                    ) {
-                        val remaining = AppTimerPolicy.remainingMillis(
-                            endElapsedRealtimeMillis = activeTimer.endElapsedRealtimeMillis,
-                            nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                        }
+                        AppTimerPromptSheet(
+                            appLabel = pendingTimer.appEntry.label,
+                            canDrawOverlays = uiState.canDrawOverlays,
+                            activeTimerRemainingText = activeRemainingText,
+                            onSelectMinutes = viewModel::confirmTimerDuration,
+                            onContinueActive = viewModel::continueActiveTimer,
+                            onGrantOverlayPermission = {
+                                SystemActions.openOverlayPermissionSettings(this@MainActivity)
+                            },
+                            onDismiss = viewModel::dismissTimerPrompt,
                         )
-                        if (remaining > 0L) AppTimerPolicy.formatRemaining(remaining) else null
-                    } else {
-                        null
                     }
-                    AppTimerPromptSheet(
-                        appLabel = pendingTimer.appEntry.label,
-                        canDrawOverlays = uiState.canDrawOverlays,
-                        activeTimerRemainingText = activeRemainingText,
-                        onSelectMinutes = viewModel::confirmTimerDuration,
-                        onContinueActive = viewModel::continueActiveTimer,
-                        onGrantOverlayPermission = {
-                            SystemActions.openOverlayPermissionSettings(this@MainActivity)
-                        },
-                        onDismiss = viewModel::dismissTimerPrompt,
-                    )
-                }
 
-                val expiredAppLabel = uiState.expiredTimerAppLabel
-                if (expiredAppLabel != null) {
-                    TimerExpiredSheet(
-                        appLabel = expiredAppLabel,
-                        onDismiss = viewModel::dismissExpiredTimerBanner,
-                    )
+                    val expiredAppLabel = uiState.expiredTimerAppLabel
+                    if (expiredAppLabel != null) {
+                        TimerExpiredSheet(
+                            appLabel = expiredAppLabel,
+                            onDismiss = viewModel::dismissExpiredTimerBanner,
+                        )
+                    }
                 }
             }
         }

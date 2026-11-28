@@ -5,6 +5,10 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.salvatorecodes.focuslauncher.challenge.ChallengeCategory
+import com.salvatorecodes.focuslauncher.challenge.ChallengeDifficulty
+import com.salvatorecodes.focuslauncher.challenge.MindChallenge
+import com.salvatorecodes.focuslauncher.challenge.MindChallengeGenerator
 import com.salvatorecodes.focuslauncher.data.AppRepository
 import com.salvatorecodes.focuslauncher.data.AppSearchFilter
 import com.salvatorecodes.focuslauncher.data.FlashlightController
@@ -14,6 +18,7 @@ import com.salvatorecodes.focuslauncher.data.SearchableItem
 import com.salvatorecodes.focuslauncher.data.SettingsRepository
 import com.salvatorecodes.focuslauncher.data.SystemActions
 import com.salvatorecodes.focuslauncher.model.AppEntry
+import com.salvatorecodes.focuslauncher.model.AppKey
 import com.salvatorecodes.focuslauncher.model.AppShortcutEntry
 import com.salvatorecodes.focuslauncher.model.InstalledAppsState
 import com.salvatorecodes.focuslauncher.model.LauncherSettings
@@ -51,6 +56,14 @@ sealed interface PendingTimerLaunch {
     }
 }
 
+data class ChallengeSession(
+    val challenge: MindChallenge,
+    val targetAppLabel: String?,
+    val isPractice: Boolean,
+    val feedbackMessage: String? = null,
+    val isPracticeSolved: Boolean = false,
+)
+
 data class LauncherUiState(
     val destination: LauncherDestination = LauncherDestination.HOME,
     val settings: LauncherSettings = LauncherSettings(),
@@ -65,6 +78,7 @@ data class LauncherUiState(
     val showNoteAppPicker: Boolean = false,
     val launchAfterNotePick: Boolean = false,
     val pendingTimerLaunch: PendingTimerLaunch? = null,
+    val challengeSession: ChallengeSession? = null,
     val activeTimer: ActiveAppTimer? = null,
     val expiredTimerAppLabel: String? = null,
     val currentTimeMillis: Long = System.currentTimeMillis(),
@@ -83,6 +97,7 @@ private data class TransientState(
     val showNoteAppPicker: Boolean = false,
     val launchAfterNotePick: Boolean = false,
     val pendingTimerLaunch: PendingTimerLaunch? = null,
+    val challengeSession: ChallengeSession? = null,
     val expiredTimerAppLabel: String? = null,
     val currentTimeMillis: Long = System.currentTimeMillis(),
     val isDefaultHome: Boolean = true,
@@ -107,6 +122,7 @@ class LauncherViewModel(
     )
 
     private var latestSettings: LauncherSettings = LauncherSettings()
+    private val recentChallengeIds = ArrayDeque<String>(MAX_RECENT_CHALLENGES)
 
     val uiState: StateFlow<LauncherUiState> = combine(
         transientState,
@@ -156,6 +172,7 @@ class LauncherViewModel(
             showNoteAppPicker = transient.showNoteAppPicker,
             launchAfterNotePick = transient.launchAfterNotePick,
             pendingTimerLaunch = transient.pendingTimerLaunch,
+            challengeSession = transient.challengeSession,
             activeTimer = activeTimer,
             expiredTimerAppLabel = transient.expiredTimerAppLabel,
             currentTimeMillis = transient.currentTimeMillis,
@@ -184,6 +201,7 @@ class LauncherViewModel(
             showNoteAppPicker = false,
             launchAfterNotePick = false,
             pendingTimerLaunch = null,
+            challengeSession = null,
         )
     }
 
@@ -205,6 +223,7 @@ class LauncherViewModel(
             showNoteAppPicker = false,
             launchAfterNotePick = false,
             pendingTimerLaunch = null,
+            challengeSession = null,
         )
         refreshSystemState()
     }
@@ -216,6 +235,7 @@ class LauncherViewModel(
             showNoteAppPicker = false,
             launchAfterNotePick = false,
             pendingTimerLaunch = null,
+            challengeSession = null,
         )
     }
 
@@ -242,6 +262,7 @@ class LauncherViewModel(
             showNoteAppPicker = false,
             launchAfterNotePick = false,
             pendingTimerLaunch = null,
+            challengeSession = null,
         )
     }
 
@@ -347,12 +368,7 @@ class LauncherViewModel(
 
     fun launchApp(entry: AppEntry) {
         if (entry.key in latestSettings.timedApps) {
-            transientState.value = transientState.value.copy(
-                pendingTimerLaunch = PendingTimerLaunch.App(entry),
-                selectedAppForSheet = null,
-                selectedAppShortcuts = emptyList(),
-            )
-            refreshSystemState()
+            beginTimedLaunchFlow(PendingTimerLaunch.App(entry))
             return
         }
         appTimerManager.cancelTimer()
@@ -384,18 +400,73 @@ class LauncherViewModel(
     fun launchShortcut(shortcut: AppShortcutEntry) {
         val parent = transientState.value.selectedAppForSheet
         if (parent != null && parent.key in latestSettings.timedApps) {
-            transientState.value = transientState.value.copy(
-                selectedAppForSheet = null,
-                selectedAppShortcuts = emptyList(),
-                pendingTimerLaunch = PendingTimerLaunch.Shortcut(shortcut, parent),
-            )
-            refreshSystemState()
+            beginTimedLaunchFlow(PendingTimerLaunch.Shortcut(shortcut, parent))
             return
         }
         appTimerManager.cancelTimer()
         if (appRepository.startShortcut(shortcut)) {
             returnHome()
         }
+    }
+
+    fun startPracticeChallenge() {
+        val challenge = nextGeneratedChallenge()
+        transientState.value = transientState.value.copy(
+            pendingTimerLaunch = null,
+            challengeSession = ChallengeSession(
+                challenge = challenge,
+                targetAppLabel = null,
+                isPractice = true,
+            ),
+        )
+    }
+
+    fun nextPracticeChallenge() {
+        val challenge = nextGeneratedChallenge()
+        transientState.value = transientState.value.copy(
+            challengeSession = ChallengeSession(
+                challenge = challenge,
+                targetAppLabel = null,
+                isPractice = true,
+            ),
+        )
+    }
+
+    fun submitNumericChallengeAnswer(rawAnswer: String) {
+        val session = transientState.value.challengeSession ?: return
+        val numeric = session.challenge as? MindChallenge.NumericInput ?: return
+        if (numeric.isCorrectNumericAnswer(rawAnswer)) {
+            onChallengeSolved(session)
+        } else {
+            transientState.value = transientState.value.copy(
+                challengeSession = session.copy(
+                    feedbackMessage = "Not quite. Try again.",
+                ),
+            )
+        }
+    }
+
+    fun submitMultipleChoiceAnswer(selectedIndex: Int) {
+        val session = transientState.value.challengeSession ?: return
+        val choice = session.challenge as? MindChallenge.MultipleChoice ?: return
+        if (choice.isCorrectChoice(selectedIndex)) {
+            onChallengeSolved(session)
+        } else {
+            val replacement = nextGeneratedChallenge()
+            transientState.value = transientState.value.copy(
+                challengeSession = session.copy(
+                    challenge = replacement,
+                    feedbackMessage = "Incorrect. Try a new exercise.",
+                ),
+            )
+        }
+    }
+
+    fun dismissChallenge() {
+        transientState.value = transientState.value.copy(
+            challengeSession = null,
+            pendingTimerLaunch = null,
+        )
     }
 
     fun confirmTimerDuration(minutes: Int) {
@@ -412,11 +483,7 @@ class LauncherViewModel(
 
     fun continueActiveTimer() {
         val pending = transientState.value.pendingTimerLaunch ?: return
-        val active = appTimerManager.activeTimer.value
-        val hasRemaining = active != null &&
-            active.appKey == pending.appEntry.key &&
-            AppTimerPolicy.remainingMillis(active.endElapsedRealtimeMillis, SystemClock.elapsedRealtime()) > 0L
-        if (!hasRemaining) {
+        if (!hasActiveTimerFor(pending.appEntry.key)) {
             appTimerManager.cancelTimer()
             return
         }
@@ -512,6 +579,74 @@ class LauncherViewModel(
         }
     }
 
+    fun setMindChallengeEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setMindChallengeEnabled(enabled) }
+    }
+
+    fun setMindChallengeDifficulty(difficulty: ChallengeDifficulty) {
+        viewModelScope.launch { settingsRepository.setMindChallengeDifficulty(difficulty) }
+    }
+
+    fun toggleMindChallengeCategory(category: ChallengeCategory) {
+        viewModelScope.launch { settingsRepository.toggleMindChallengeCategory(category) }
+    }
+
+    private fun beginTimedLaunchFlow(pending: PendingTimerLaunch) {
+        val shouldChallenge = latestSettings.mindChallengeEnabled &&
+            !hasActiveTimerFor(pending.appEntry.key)
+        val challengeSession = if (shouldChallenge) {
+            ChallengeSession(
+                challenge = nextGeneratedChallenge(),
+                targetAppLabel = pending.appEntry.label,
+                isPractice = false,
+            )
+        } else {
+            null
+        }
+        transientState.value = transientState.value.copy(
+            selectedAppForSheet = null,
+            selectedAppShortcuts = emptyList(),
+            pendingTimerLaunch = pending,
+            challengeSession = challengeSession,
+        )
+        refreshSystemState()
+    }
+
+    private fun onChallengeSolved(session: ChallengeSession) {
+        if (session.isPractice) {
+            transientState.value = transientState.value.copy(
+                challengeSession = session.copy(
+                    feedbackMessage = null,
+                    isPracticeSolved = true,
+                ),
+            )
+        } else {
+            // Clearing challengeSession while keeping pendingTimerLaunch opens AppTimerPromptSheet.
+            transientState.value = transientState.value.copy(
+                challengeSession = null,
+            )
+        }
+    }
+
+    private fun hasActiveTimerFor(key: AppKey): Boolean {
+        val active = appTimerManager.activeTimer.value ?: return false
+        return active.appKey == key &&
+            AppTimerPolicy.remainingMillis(active.endElapsedRealtimeMillis, SystemClock.elapsedRealtime()) > 0L
+    }
+
+    private fun nextGeneratedChallenge(): MindChallenge {
+        val challenge = MindChallengeGenerator.generate(
+            difficulty = latestSettings.mindChallengeDifficulty,
+            enabledCategories = latestSettings.mindChallengeCategories,
+            avoidIds = recentChallengeIds.toSet(),
+        )
+        if (recentChallengeIds.size >= MAX_RECENT_CHALLENGES) {
+            recentChallengeIds.removeFirst()
+        }
+        recentChallengeIds.addLast(challenge.id)
+        return challenge
+    }
+
     private fun executePendingLaunch(pending: PendingTimerLaunch): Boolean = when (pending) {
         is PendingTimerLaunch.App -> appRepository.launchApp(pending.entry)
         is PendingTimerLaunch.Shortcut -> appRepository.startShortcut(pending.shortcut)
@@ -534,5 +669,9 @@ class LauncherViewModel(
                 appTimerManager = appTimerManager,
             ) as T
         }
+    }
+
+    private companion object {
+        const val MAX_RECENT_CHALLENGES = 20
     }
 }

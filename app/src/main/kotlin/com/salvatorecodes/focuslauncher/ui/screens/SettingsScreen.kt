@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.salvatorecodes.focuslauncher.challenge.ChallengeCategory
+import com.salvatorecodes.focuslauncher.challenge.ChallengeDifficulty
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.model.TextScale
 import com.salvatorecodes.focuslauncher.timer.AppTimerPolicy
@@ -50,6 +52,10 @@ fun SettingsScreen(
     onOpenOverlaySettings: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onCancelActiveTimer: () -> Unit,
+    onSetMindChallengeEnabled: (Boolean) -> Unit,
+    onSelectMindChallengeDifficulty: (ChallengeDifficulty) -> Unit,
+    onToggleMindChallengeCategory: (ChallengeCategory) -> Unit,
+    onStartPracticeChallenge: () -> Unit,
     onSetAutoOpenKeyboard: (Boolean) -> Unit,
     onSetAutoLaunchSingleMatch: (Boolean) -> Unit,
     onSetShowPrivateSpace: (Boolean) -> Unit,
@@ -187,6 +193,59 @@ fun SettingsScreen(
                     onClick = onCancelActiveTimer,
                 )
             }
+
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
+            SettingsSectionHeader("Mind Exercises")
+
+            SettingsToggleRow(
+                title = "Mind exercise before timer",
+                subtitle = "Solve a short brain challenge before choosing 15, 30, or 60 min",
+                checked = state.settings.mindChallengeEnabled,
+                onCheckedChange = onSetMindChallengeEnabled,
+            )
+
+            SettingsChoiceGroup(
+                title = "Difficulty",
+                options = listOf(
+                    ChallengeDifficulty.EASY to "Easy",
+                    ChallengeDifficulty.MEDIUM to "Medium",
+                    ChallengeDifficulty.HARD to "Hard",
+                ),
+                selected = state.settings.mindChallengeDifficulty,
+                onSelect = onSelectMindChallengeDifficulty,
+            )
+
+            val enabledCategories = state.settings.mindChallengeCategories
+            SettingsToggleRow(
+                title = "Math",
+                subtitle = "Arithmetic, order of operations, and algebra",
+                checked = ChallengeCategory.MATH in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.MATH) },
+            )
+            SettingsToggleRow(
+                title = "Reading comprehension",
+                subtitle = "Short paragraph with a comprehension question",
+                checked = ChallengeCategory.READING in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.READING) },
+            )
+            SettingsToggleRow(
+                title = "Number patterns",
+                subtitle = "Find the next number in a sequence",
+                checked = ChallengeCategory.SEQUENCE in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.SEQUENCE) },
+            )
+            SettingsToggleRow(
+                title = "Logic puzzles",
+                subtitle = "Ordering, calendar, and deduction problems",
+                checked = ChallengeCategory.LOGIC in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.LOGIC) },
+            )
+
+            SettingsActionRow(
+                title = "Test an exercise",
+                status = "Practice →",
+                onClick = onStartPracticeChallenge,
+            )
 
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(top = 8.dp))
             SettingsSectionHeader("Search & Drawer")

@@ -3,6 +3,9 @@ package com.salvatorecodes.focuslauncher.ui.previews
 import android.os.Process
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.salvatorecodes.focuslauncher.challenge.ChallengeCategory
+import com.salvatorecodes.focuslauncher.challenge.ChallengeDifficulty
+import com.salvatorecodes.focuslauncher.challenge.MindChallenge
 import com.salvatorecodes.focuslauncher.data.FlashlightState
 import com.salvatorecodes.focuslauncher.model.AppEntry
 import com.salvatorecodes.focuslauncher.model.AppKey
@@ -10,10 +13,12 @@ import com.salvatorecodes.focuslauncher.model.InstalledAppsState
 import com.salvatorecodes.focuslauncher.model.LauncherSettings
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.model.ProfileType
+import com.salvatorecodes.focuslauncher.ui.ChallengeSession
 import com.salvatorecodes.focuslauncher.ui.LauncherDestination
 import com.salvatorecodes.focuslauncher.ui.LauncherUiState
 import com.salvatorecodes.focuslauncher.ui.screens.AppDrawerScreen
 import com.salvatorecodes.focuslauncher.ui.screens.HomeScreen
+import com.salvatorecodes.focuslauncher.ui.screens.MindChallengeScreen
 import com.salvatorecodes.focuslauncher.ui.screens.SettingsScreen
 import com.salvatorecodes.focuslauncher.ui.screens.TimedAppsScreen
 import com.salvatorecodes.focuslauncher.ui.theme.FocusTheme
@@ -123,6 +128,10 @@ fun SettingsScreenPreview() {
             onOpenOverlaySettings = {},
             onRequestNotificationPermission = {},
             onCancelActiveTimer = {},
+            onSetMindChallengeEnabled = {},
+            onSelectMindChallengeDifficulty = {},
+            onToggleMindChallengeCategory = {},
+            onStartPracticeChallenge = {},
             onSetAutoOpenKeyboard = {},
             onSetAutoLaunchSingleMatch = {},
             onSetShowPrivateSpace = {},
@@ -144,6 +153,61 @@ fun TimedAppsScreenPreview() {
             onToggleTimedApp = {},
             onClearAll = {},
             onOpenOverlaySettings = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun MindChallengeMathPreview() {
+    FocusTheme(theme = MonochromeTheme.OLED_BLACK) {
+        MindChallengeScreen(
+            session = ChallengeSession(
+                challenge = MindChallenge.NumericInput(
+                    id = "preview_math",
+                    category = ChallengeCategory.MATH,
+                    difficulty = ChallengeDifficulty.MEDIUM,
+                    prompt = "19 × 7 = ?",
+                    expectedAnswer = 133,
+                ),
+                targetAppLabel = "Maps",
+                isPractice = false,
+            ),
+            onSubmitNumeric = {},
+            onSubmitChoice = {},
+            onNextPractice = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun MindChallengeReadingPreview() {
+    FocusTheme(theme = MonochromeTheme.OLED_BLACK) {
+        MindChallengeScreen(
+            session = ChallengeSession(
+                challenge = MindChallenge.MultipleChoice(
+                    id = "preview_reading",
+                    category = ChallengeCategory.READING,
+                    difficulty = ChallengeDifficulty.MEDIUM,
+                    passage = "During a busy week, Maya tracked every interruption at her desk. Messages that took only 20 seconds to answer still cost her about 15 minutes of lost concentration afterward.",
+                    prompt = "Why did brief 20-second messages slow Maya down so much?",
+                    options = listOf(
+                        "Regaining deep concentration took roughly 15 minutes each time",
+                        "Her phone battery drained during work hours",
+                        "She spent two hours typing each reply",
+                        "Checking messages three times broke her schedule",
+                    ),
+                    correctIndex = 0,
+                ),
+                targetAppLabel = "YouTube",
+                isPractice = false,
+            ),
+            onSubmitNumeric = {},
+            onSubmitChoice = {},
+            onNextPractice = {},
+            onDismiss = {},
         )
     }
 }

@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.salvatorecodes.focuslauncher.challenge.ChallengeCategory
+import com.salvatorecodes.focuslauncher.challenge.ChallengeDifficulty
 import com.salvatorecodes.focuslauncher.model.AppKey
 import com.salvatorecodes.focuslauncher.model.LauncherSettings
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
@@ -38,6 +40,37 @@ object TimedAppsCodec {
         if (key in current) current - key else current + key
 }
 
+object MindChallengeCategoriesCodec {
+    fun parse(raw: String?): Set<ChallengeCategory> {
+        if (raw.isNullOrBlank()) return ChallengeCategory.entries.toSet()
+        val parsed = raw
+            .split(',')
+            .mapNotNull { token ->
+                ChallengeCategory.entries.firstOrNull { it.name == token.trim() }
+            }
+            .toSet()
+        return parsed.ifEmpty { ChallengeCategory.entries.toSet() }
+    }
+
+    fun serialize(categories: Set<ChallengeCategory>): String =
+        categories
+            .map { it.name }
+            .sorted()
+            .joinToString(",")
+
+    fun toggle(
+        current: Set<ChallengeCategory>,
+        category: ChallengeCategory,
+    ): Set<ChallengeCategory> {
+        val base = current.ifEmpty { ChallengeCategory.entries.toSet() }
+        return if (category in base) {
+            if (base.size <= 1) base else base - category
+        } else {
+            base + category
+        }
+    }
+}
+
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -48,6 +81,9 @@ class SettingsRepository(private val context: Context) {
         val SHOW_PRIVATE_SPACE = booleanPreferencesKey("show_private_space")
         val NOTE_APP_KEY = stringPreferencesKey("note_app_key")
         val TIMED_APPS = stringPreferencesKey("timed_apps")
+        val MIND_CHALLENGE_ENABLED = booleanPreferencesKey("mind_challenge_enabled")
+        val MIND_CHALLENGE_DIFFICULTY = stringPreferencesKey("mind_challenge_difficulty")
+        val MIND_CHALLENGE_CATEGORIES = stringPreferencesKey("mind_challenge_categories")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.focusDataStore.data
@@ -71,6 +107,13 @@ class SettingsRepository(private val context: Context) {
                 showPrivateSpace = prefs[Keys.SHOW_PRIVATE_SPACE] ?: false,
                 noteAppKey = prefs[Keys.NOTE_APP_KEY]?.let { AppKey.parse(it) },
                 timedApps = TimedAppsCodec.parse(prefs[Keys.TIMED_APPS]),
+                mindChallengeEnabled = prefs[Keys.MIND_CHALLENGE_ENABLED] ?: true,
+                mindChallengeDifficulty = prefs[Keys.MIND_CHALLENGE_DIFFICULTY]?.let { name ->
+                    ChallengeDifficulty.entries.firstOrNull { it.name == name }
+                } ?: ChallengeDifficulty.MEDIUM,
+                mindChallengeCategories = MindChallengeCategoriesCodec.parse(
+                    prefs[Keys.MIND_CHALLENGE_CATEGORIES],
+                ),
             )
         }
 
@@ -123,6 +166,22 @@ class SettingsRepository(private val context: Context) {
     suspend fun clearTimedApps() {
         context.focusDataStore.edit { prefs ->
             prefs.remove(Keys.TIMED_APPS)
+        }
+    }
+
+    suspend fun setMindChallengeEnabled(enabled: Boolean) {
+        context.focusDataStore.edit { it[Keys.MIND_CHALLENGE_ENABLED] = enabled }
+    }
+
+    suspend fun setMindChallengeDifficulty(difficulty: ChallengeDifficulty) {
+        context.focusDataStore.edit { it[Keys.MIND_CHALLENGE_DIFFICULTY] = difficulty.name }
+    }
+
+    suspend fun toggleMindChallengeCategory(category: ChallengeCategory) {
+        context.focusDataStore.edit { prefs ->
+            val current = MindChallengeCategoriesCodec.parse(prefs[Keys.MIND_CHALLENGE_CATEGORIES])
+            val updated = MindChallengeCategoriesCodec.toggle(current, category)
+            prefs[Keys.MIND_CHALLENGE_CATEGORIES] = MindChallengeCategoriesCodec.serialize(updated)
         }
     }
 }
