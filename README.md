@@ -16,8 +16,7 @@ Grab the signed release APK (`focus-launcher-v*.apk`) directly from the reposito
 3. **Mind Exercises & App Timers (15 / 30 / 60 min)**:
    - Open **Settings → App Timers → Timed apps** (or long-press any app in **All apps** → **Enable time prompt**) to pick which apps require a timer before opening.
    - Before prompting for **15**, **30**, or **60 minutes**, Focus challenges you with a short **Mind Exercise** (configurable under **Settings → Mind Exercises**: **Easy / Medium / Hard**, across **Math**, **Sudoku**, **Visual patterns**, **Number patterns**, **Memory**, **Reading comprehension**, **Words**, and **Logic puzzles**, with a **Test an exercise** practice option).
-   - Enable **Settings → App Timers → Recents guard** (**Accessibility → Focus App Guard**, `canRetrieveWindowContent="false"`) so timed apps opened via **Recents** or notifications are also gated and cannot bypass the challenge/timer. On Android 13+ sideloaded installs, tap **Settings → App Timers → Allow restricted settings** (**App info → ⋮ → Allow restricted settings**) once beforehand.
-   - Grant **Display over other apps** under **Settings → App Timers → Auto-close permission** so Focus can automatically close the app and bring you back to Focus Home when time runs out.
+   - Grant **Usage access** under **Settings → App Timers → Recents guard (Usage access)** and **Display over other apps** under **Settings → App Timers → Auto-close permission** so timed apps opened via **Recents** or notifications are also gated (and auto-close cleanly back to Focus Home when time runs out).
 
 ## Design Principles
 

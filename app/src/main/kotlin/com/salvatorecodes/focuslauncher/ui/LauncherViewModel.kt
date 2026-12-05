@@ -17,6 +17,7 @@ import com.salvatorecodes.focuslauncher.data.PrivateSpaceQuery
 import com.salvatorecodes.focuslauncher.data.SearchableItem
 import com.salvatorecodes.focuslauncher.data.SettingsRepository
 import com.salvatorecodes.focuslauncher.data.SystemActions
+import com.salvatorecodes.focuslauncher.guard.AppGuardService
 import com.salvatorecodes.focuslauncher.model.AppEntry
 import com.salvatorecodes.focuslauncher.model.AppKey
 import com.salvatorecodes.focuslauncher.model.AppShortcutEntry
@@ -86,7 +87,7 @@ data class LauncherUiState(
     val isDefaultHome: Boolean = true,
     val canDrawOverlays: Boolean = false,
     val hasNotificationPermission: Boolean = true,
-    val isAppGuardEnabled: Boolean = false,
+    val hasUsageAccess: Boolean = false,
 )
 
 private data class TransientState(
@@ -104,7 +105,7 @@ private data class TransientState(
     val isDefaultHome: Boolean = true,
     val canDrawOverlays: Boolean = false,
     val hasNotificationPermission: Boolean = true,
-    val isAppGuardEnabled: Boolean = false,
+    val hasUsageAccess: Boolean = false,
 )
 
 class LauncherViewModel(
@@ -120,8 +121,7 @@ class LauncherViewModel(
             isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
             canDrawOverlays = SystemActions.canDrawOverlays(appContext),
             hasNotificationPermission = SystemActions.hasNotificationPermission(appContext),
-            isAppGuardEnabled = SystemActions.isAppGuardEnabled(appContext) ||
-                appTimerManager.isAppGuardRunning.value,
+            hasUsageAccess = SystemActions.hasUsageStatsPermission(appContext),
         ),
     )
 
@@ -137,6 +137,11 @@ class LauncherViewModel(
                     pendingInterceptPackage = null
                     tryTriggerIntercept(waitingPkg, appsState)
                 }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.settingsFlow.collect { settings ->
+                AppGuardService.sync(appContext, settings.timedApps.size)
             }
         }
     }
@@ -202,7 +207,7 @@ class LauncherViewModel(
             isDefaultHome = transient.isDefaultHome,
             canDrawOverlays = transient.canDrawOverlays,
             hasNotificationPermission = transient.hasNotificationPermission,
-            isAppGuardEnabled = transient.isAppGuardEnabled || guardRunning,
+            hasUsageAccess = transient.hasUsageAccess,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -213,7 +218,7 @@ class LauncherViewModel(
             isDefaultHome = transientState.value.isDefaultHome,
             canDrawOverlays = transientState.value.canDrawOverlays,
             hasNotificationPermission = transientState.value.hasNotificationPermission,
-            isAppGuardEnabled = transientState.value.isAppGuardEnabled,
+            hasUsageAccess = transientState.value.hasUsageAccess,
         ),
     )
 
@@ -662,9 +667,9 @@ class LauncherViewModel(
             isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
             canDrawOverlays = SystemActions.canDrawOverlays(appContext),
             hasNotificationPermission = SystemActions.hasNotificationPermission(appContext),
-            isAppGuardEnabled = SystemActions.isAppGuardEnabled(appContext) ||
-                appTimerManager.isAppGuardRunning.value,
+            hasUsageAccess = SystemActions.hasUsageStatsPermission(appContext),
         )
+        AppGuardService.sync(appContext, latestSettings.timedApps.size)
     }
 
     fun setTheme(theme: MonochromeTheme) {

@@ -20,6 +20,11 @@ data class GuardEvaluation(
     val updatedForegroundAppPackage: String?,
 )
 
+data class ForegroundPackageEvent(
+    val packageName: String,
+    val timestampMillis: Long,
+)
+
 object AppGuardPolicy {
 
     const val DEFAULT_DEBOUNCE_MILLIS = 800L
@@ -104,4 +109,23 @@ object AppGuardPolicy {
             updatedForegroundAppPackage = pkg,
         )
     }
+
+    fun filterNewForegroundEvents(
+        events: List<ForegroundPackageEvent>,
+        lastProcessedTimestampMillis: Long,
+    ): Pair<List<ForegroundPackageEvent>, Long> {
+        val fresh = events
+            .asSequence()
+            .filter { it.packageName.isNotBlank() && it.timestampMillis > lastProcessedTimestampMillis }
+            .sortedBy { it.timestampMillis }
+            .toList()
+        val nextWatermark = fresh.lastOrNull()?.timestampMillis ?: lastProcessedTimestampMillis
+        return fresh to nextWatermark
+    }
+
+    fun shouldGuardServiceRun(
+        timedAppsCount: Int,
+        hasUsageAccess: Boolean,
+        canDrawOverlays: Boolean,
+    ): Boolean = timedAppsCount > 0 && hasUsageAccess && canDrawOverlays
 }

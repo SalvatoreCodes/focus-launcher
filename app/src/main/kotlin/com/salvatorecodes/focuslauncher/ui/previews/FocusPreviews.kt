@@ -56,7 +56,7 @@ private fun sampleUiState(
         flashlightState = FlashlightState(isAvailable = true, isOn = flashOn),
         isDefaultHome = true,
         canDrawOverlays = true,
-        isAppGuardEnabled = true,
+        hasUsageAccess = true,
     )
 }
 
@@ -129,8 +129,7 @@ fun SettingsScreenPreview() {
             onSelectTextScale = {},
             onOpenNoteAppPicker = {},
             onOpenTimedApps = {},
-            onOpenAppGuardSettings = {},
-            onOpenOwnAppInfo = {},
+            onOpenUsageAccessSettings = {},
             onOpenOverlaySettings = {},
             onRequestNotificationPermission = {},
             onCancelActiveTimer = {},
@@ -158,7 +157,7 @@ fun TimedAppsScreenPreview() {
             onBack = {},
             onToggleTimedApp = {},
             onClearAll = {},
-            onOpenAppGuardSettings = {},
+            onOpenUsageAccessSettings = {},
             onOpenOverlaySettings = {},
         )
     }

@@ -28,7 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.salvatorecodes.focuslauncher.data.SystemActions
-import com.salvatorecodes.focuslauncher.guard.FocusAppGuardService
+import com.salvatorecodes.focuslauncher.guard.AppGuardService
 import com.salvatorecodes.focuslauncher.model.MonochromeTheme
 import com.salvatorecodes.focuslauncher.timer.AppTimerPolicy
 import com.salvatorecodes.focuslauncher.timer.AppTimerService
@@ -217,11 +217,8 @@ class MainActivity : ComponentActivity() {
                                 onSelectTextScale = viewModel::setTextScale,
                                 onOpenNoteAppPicker = viewModel::openNoteAppPickerFromSettings,
                                 onOpenTimedApps = viewModel::openTimedAppsSettings,
-                                onOpenAppGuardSettings = {
-                                    SystemActions.openAccessibilitySettings(this@MainActivity)
-                                },
-                                onOpenOwnAppInfo = {
-                                    SystemActions.openOwnAppInfo(this@MainActivity)
+                                onOpenUsageAccessSettings = {
+                                    SystemActions.openUsageAccessSettings(this@MainActivity)
                                 },
                                 onOpenOverlaySettings = {
                                     SystemActions.openOverlayPermissionSettings(this@MainActivity)
@@ -265,8 +262,8 @@ class MainActivity : ComponentActivity() {
                                 onBack = viewModel::closeTimedAppsSettings,
                                 onToggleTimedApp = viewModel::toggleTimedApp,
                                 onClearAll = viewModel::clearTimedApps,
-                                onOpenAppGuardSettings = {
-                                    SystemActions.openAccessibilitySettings(this@MainActivity)
+                                onOpenUsageAccessSettings = {
+                                    SystemActions.openUsageAccessSettings(this@MainActivity)
                                 },
                                 onOpenOverlaySettings = {
                                     SystemActions.openOverlayPermissionSettings(this@MainActivity)
@@ -355,10 +352,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?): Boolean {
-        val interceptedPackage = intent?.getStringExtra(FocusAppGuardService.EXTRA_INTERCEPT_PACKAGE)
+        val interceptedPackage = intent?.getStringExtra(AppGuardService.EXTRA_INTERCEPT_PACKAGE)
             ?.takeIf { it.isNotBlank() }
         if (interceptedPackage != null) {
-            intent.removeExtra(FocusAppGuardService.EXTRA_INTERCEPT_PACKAGE)
+            intent.removeExtra(AppGuardService.EXTRA_INTERCEPT_PACKAGE)
             viewModel.onInterceptedTimedPackage(interceptedPackage)
             return true
         }

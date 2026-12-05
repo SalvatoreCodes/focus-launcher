@@ -49,8 +49,7 @@ fun SettingsScreen(
     onSelectTextScale: (TextScale) -> Unit,
     onOpenNoteAppPicker: () -> Unit,
     onOpenTimedApps: () -> Unit,
-    onOpenAppGuardSettings: () -> Unit,
-    onOpenOwnAppInfo: () -> Unit,
+    onOpenUsageAccessSettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onCancelActiveTimer: () -> Unit,
@@ -169,18 +168,14 @@ fun SettingsScreen(
             )
 
             SettingsActionRow(
-                title = "Recents guard",
-                status = if (state.isAppGuardEnabled) "Active" else "Off · Tap to enable",
-                onClick = onOpenAppGuardSettings,
+                title = "Recents guard (Usage access)",
+                status = when {
+                    state.hasUsageAccess && state.canDrawOverlays -> "Active"
+                    state.hasUsageAccess -> "Needs auto-close"
+                    else -> "Off · Tap to allow"
+                },
+                onClick = onOpenUsageAccessSettings,
             )
-
-            if (!state.isAppGuardEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                SettingsActionRow(
-                    title = "Allow restricted settings",
-                    status = "App info · ⋮ menu",
-                    onClick = onOpenOwnAppInfo,
-                )
-            }
 
             SettingsActionRow(
                 title = "Auto-close permission",

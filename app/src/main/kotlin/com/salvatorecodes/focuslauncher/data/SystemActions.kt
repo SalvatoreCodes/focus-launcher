@@ -1,21 +1,20 @@
 package com.salvatorecodes.focuslauncher.data
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.app.SearchManager
 import android.app.role.RoleManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
-import com.salvatorecodes.focuslauncher.guard.FocusAppGuardService
 
 object SystemActions {
 
@@ -73,50 +72,35 @@ object SystemActions {
         startFirstAvailable(context, candidates)
     }
 
-    fun isAppGuardEnabled(context: Context): Boolean {
-        val am = context.getSystemService(AccessibilityManager::class.java)
-        if (am != null && !am.isEnabled) {
-            return false
-        }
-        val enabledServices = runCatching {
-            Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+    fun hasUsageStatsPermission(context: Context): Boolean {
+        val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName,
             )
-        }.getOrNull().orEmpty()
-        if (enabledServices.isBlank()) return false
-
-        val expectedComponent = ComponentName(context, FocusAppGuardService::class.java)
-        val fullName = expectedComponent.flattenToString()
-        val shortName = expectedComponent.flattenToShortString()
-        return enabledServices
-            .split(':')
-            .any { token ->
-                val trimmed = token.trim()
-                trimmed.equals(fullName, ignoreCase = true) ||
-                    trimmed.equals(shortName, ignoreCase = true)
-            }
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName,
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    fun openAccessibilitySettings(context: Context) {
-        startFirstAvailable(
-            context,
-            listOf(
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-                Intent(Settings.ACTION_SETTINGS),
-            ),
-        )
-    }
-
-    fun openOwnAppInfo(context: Context) {
+    fun openUsageAccessSettings(context: Context) {
         startFirstAvailable(
             context,
             listOf(
                 Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Settings.ACTION_USAGE_ACCESS_SETTINGS,
                     Uri.parse("package:${context.packageName}"),
                 ),
-                Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+                Intent(Settings.ACTION_SETTINGS),
             ),
         )
     }

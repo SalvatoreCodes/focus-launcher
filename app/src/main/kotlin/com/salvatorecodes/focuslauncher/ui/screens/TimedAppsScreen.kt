@@ -51,7 +51,7 @@ fun TimedAppsScreen(
     onBack: () -> Unit,
     onToggleTimedApp: (AppEntry) -> Unit,
     onClearAll: () -> Unit,
-    onOpenAppGuardSettings: () -> Unit,
+    onOpenUsageAccessSettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
 ) {
     val colors = LocalFocusColors.current
@@ -185,16 +185,16 @@ fun TimedAppsScreen(
 
         HorizontalDivider(color = colors.divider)
 
-        if (!state.isAppGuardEnabled) {
+        if (!state.hasUsageAccess) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.surface)
-                    .clickable(onClick = onOpenAppGuardSettings)
+                    .clickable(onClick = onOpenUsageAccessSettings)
                     .padding(horizontal = 24.dp, vertical = 12.dp),
             ) {
                 Text(
-                    text = "Enable 'Focus App Guard' in Accessibility to block Recents bypass →",
+                    text = "Allow 'Usage access' for Focus to block Recents bypass →",
                     color = colors.secondary,
                     fontSize = (13f * scale).sp,
                 )

@@ -3,7 +3,9 @@ package com.salvatorecodes.focuslauncher.guard
 import com.salvatorecodes.focuslauncher.model.AppKey
 import com.salvatorecodes.focuslauncher.timer.ActiveAppTimer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppGuardPolicyTest {
@@ -186,5 +188,44 @@ class AppGuardPolicyTest {
             currentForegroundAppPackage = timedPkg,
         )
         assertEquals(GuardDecision.INTERCEPT, afterWindow.decision)
+    }
+
+    @Test
+    fun `filterNewForegroundEvents filters watermark, blanks, and sorts ascending`() {
+        val events = listOf(
+            ForegroundPackageEvent(timedPkg, 1_500L),
+            ForegroundPackageEvent("   ", 1_600L),
+            ForegroundPackageEvent(launcherPkg, 1_000L),
+            ForegroundPackageEvent(untimedPkg, 1_200L),
+            ForegroundPackageEvent(otherTimedPkg, 1_900L),
+        )
+        val (fresh, nextWatermark) = AppGuardPolicy.filterNewForegroundEvents(
+            events = events,
+            lastProcessedTimestampMillis = 1_000L,
+        )
+        assertEquals(
+            listOf(
+                ForegroundPackageEvent(untimedPkg, 1_200L),
+                ForegroundPackageEvent(timedPkg, 1_500L),
+                ForegroundPackageEvent(otherTimedPkg, 1_900L),
+            ),
+            fresh,
+        )
+        assertEquals(1_900L, nextWatermark)
+
+        val (emptyFresh, unchangedWatermark) = AppGuardPolicy.filterNewForegroundEvents(
+            events = listOf(ForegroundPackageEvent(timedPkg, 1_900L)),
+            lastProcessedTimestampMillis = nextWatermark,
+        )
+        assertTrue(emptyFresh.isEmpty())
+        assertEquals(1_900L, unchangedWatermark)
+    }
+
+    @Test
+    fun `shouldGuardServiceRun requires timed apps, usage access, and overlay permission`() {
+        assertTrue(AppGuardPolicy.shouldGuardServiceRun(timedAppsCount = 1, hasUsageAccess = true, canDrawOverlays = true))
+        assertFalse(AppGuardPolicy.shouldGuardServiceRun(timedAppsCount = 0, hasUsageAccess = true, canDrawOverlays = true))
+        assertFalse(AppGuardPolicy.shouldGuardServiceRun(timedAppsCount = 2, hasUsageAccess = false, canDrawOverlays = true))
+        assertFalse(AppGuardPolicy.shouldGuardServiceRun(timedAppsCount = 2, hasUsageAccess = true, canDrawOverlays = false))
     }
 }

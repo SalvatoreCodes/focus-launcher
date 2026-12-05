@@ -7,8 +7,8 @@ plugins {
   alias(libs.plugins.compose.compiler)
 }
 
-val releaseVersionName = providers.gradleProperty("versionName").orElse("1.4.0")
-val releaseVersionCode = providers.gradleProperty("versionCode").map { it.toInt() }.orElse(5)
+val releaseVersionName = providers.gradleProperty("versionName").orElse("1.4.1")
+val releaseVersionCode = providers.gradleProperty("versionCode").map { it.toInt() }.orElse(6)
 
 data class ReleaseSigningConfig(
   val storeFile: File,
