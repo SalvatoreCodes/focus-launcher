@@ -67,5 +67,27 @@ class AppTimerPolicyTest {
                 canDrawOverlays = false,
             ),
         )
+        assertEquals(
+            ExpirationAction.SILENT_STOP_OTHER_APP,
+            AppTimerPolicy.resolveExpirationAction(
+                isFocusInForeground = false,
+                isInPhoneCall = false,
+                canDrawOverlays = true,
+                isAppGuardRunning = true,
+                currentForegroundPackage = "com.google.android.apps.maps",
+                timerPackageName = "com.instagram.android",
+            ),
+        )
+        assertEquals(
+            ExpirationAction.CLOSE_AND_RETURN_HOME,
+            AppTimerPolicy.resolveExpirationAction(
+                isFocusInForeground = false,
+                isInPhoneCall = false,
+                canDrawOverlays = false,
+                isAppGuardRunning = true,
+                currentForegroundPackage = "com.instagram.android",
+                timerPackageName = "com.instagram.android",
+            ),
+        )
     }
 }

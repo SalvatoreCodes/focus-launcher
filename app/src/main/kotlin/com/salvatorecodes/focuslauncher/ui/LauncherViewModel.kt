@@ -86,6 +86,7 @@ data class LauncherUiState(
     val isDefaultHome: Boolean = true,
     val canDrawOverlays: Boolean = false,
     val hasNotificationPermission: Boolean = true,
+    val isAppGuardEnabled: Boolean = false,
 )
 
 private data class TransientState(
@@ -103,6 +104,7 @@ private data class TransientState(
     val isDefaultHome: Boolean = true,
     val canDrawOverlays: Boolean = false,
     val hasNotificationPermission: Boolean = true,
+    val isAppGuardEnabled: Boolean = false,
 )
 
 class LauncherViewModel(
@@ -118,19 +120,39 @@ class LauncherViewModel(
             isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
             canDrawOverlays = SystemActions.canDrawOverlays(appContext),
             hasNotificationPermission = SystemActions.hasNotificationPermission(appContext),
+            isAppGuardEnabled = SystemActions.isAppGuardEnabled(appContext) ||
+                appTimerManager.isAppGuardRunning.value,
         ),
     )
 
     private var latestSettings: LauncherSettings = LauncherSettings()
     private val recentChallengeIds = ArrayDeque<String>(MAX_RECENT_CHALLENGES)
+    private var pendingInterceptPackage: String? = null
+
+    init {
+        viewModelScope.launch {
+            appRepository.appsState.collect { appsState ->
+                val waitingPkg = pendingInterceptPackage ?: return@collect
+                if (appsState.isLoaded) {
+                    pendingInterceptPackage = null
+                    tryTriggerIntercept(waitingPkg, appsState)
+                }
+            }
+        }
+    }
+
+    private val timerAndGuardFlow = combine(
+        appTimerManager.activeTimer,
+        appTimerManager.isAppGuardRunning,
+    ) { timer, guardRunning -> timer to guardRunning }
 
     val uiState: StateFlow<LauncherUiState> = combine(
         transientState,
         settingsRepository.settingsFlow,
         appRepository.appsState,
         flashlightController.state,
-        appTimerManager.activeTimer,
-    ) { transient, settings, appsState, flashlightState, activeTimer ->
+        timerAndGuardFlow,
+    ) { transient, settings, appsState, flashlightState, (activeTimer, guardRunning) ->
         latestSettings = settings
 
         val noteApp = settings.noteAppKey?.let { key ->
@@ -180,6 +202,7 @@ class LauncherViewModel(
             isDefaultHome = transient.isDefaultHome,
             canDrawOverlays = transient.canDrawOverlays,
             hasNotificationPermission = transient.hasNotificationPermission,
+            isAppGuardEnabled = transient.isAppGuardEnabled || guardRunning,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -190,6 +213,7 @@ class LauncherViewModel(
             isDefaultHome = transientState.value.isDefaultHome,
             canDrawOverlays = transientState.value.canDrawOverlays,
             hasNotificationPermission = transientState.value.hasNotificationPermission,
+            isAppGuardEnabled = transientState.value.isAppGuardEnabled,
         ),
     )
 
@@ -272,6 +296,54 @@ class LauncherViewModel(
 
     fun cancelActiveTimer() {
         appTimerManager.cancelTimer()
+    }
+
+    fun onInterceptedTimedPackage(packageName: String) {
+        val normalized = packageName.trim()
+        if (normalized.isEmpty()) return
+
+        val current = transientState.value
+        val alreadyPromptingSamePkg =
+            (current.challengeSession != null || current.pendingTimerLaunch != null) &&
+                current.pendingTimerLaunch?.appEntry?.key?.packageName == normalized
+        if (alreadyPromptingSamePkg) {
+            return
+        }
+
+        val appsState = appRepository.appsState.value
+        if (!appsState.isLoaded) {
+            pendingInterceptPackage = normalized
+            return
+        }
+        pendingInterceptPackage = null
+        tryTriggerIntercept(normalized, appsState)
+    }
+
+    private fun tryTriggerIntercept(
+        packageName: String,
+        appsState: InstalledAppsState,
+    ) {
+        val entry = appsState.regularApps.firstOrNull {
+            it.key.packageName == packageName && it.key in latestSettings.timedApps
+        } ?: appsState.privateApps.firstOrNull {
+            it.key.packageName == packageName && it.key in latestSettings.timedApps
+        } ?: appsState.regularApps.firstOrNull {
+            it.key.packageName == packageName
+        } ?: return
+
+        if (entry.key !in latestSettings.timedApps || hasActiveTimerFor(entry.key)) {
+            return
+        }
+
+        transientState.value = transientState.value.copy(
+            destination = LauncherDestination.HOME,
+            settingsReturnDestination = LauncherDestination.HOME,
+            searchQuery = "",
+            showNoteAppPicker = false,
+            launchAfterNotePick = false,
+            expiredTimerAppLabel = null,
+        )
+        beginTimedLaunchFlow(PendingTimerLaunch.App(entry))
     }
 
     fun onSwipeLeftToRight() {
@@ -446,19 +518,71 @@ class LauncherViewModel(
         }
     }
 
+    fun submitTextChallengeAnswer(rawAnswer: String) {
+        val session = transientState.value.challengeSession ?: return
+        val textChallenge = session.challenge as? MindChallenge.TextInput ?: return
+        if (textChallenge.isCorrectTextAnswer(rawAnswer)) {
+            onChallengeSolved(session)
+        } else {
+            transientState.value = transientState.value.copy(
+                challengeSession = session.copy(
+                    feedbackMessage = "Not quite. Try again.",
+                ),
+            )
+        }
+    }
+
     fun submitMultipleChoiceAnswer(selectedIndex: Int) {
         val session = transientState.value.challengeSession ?: return
         val choice = session.challenge as? MindChallenge.MultipleChoice ?: return
         if (choice.isCorrectChoice(selectedIndex)) {
             onChallengeSolved(session)
         } else {
-            val replacement = nextGeneratedChallenge()
+            replaceWithFreshChallenge(session, "Incorrect. Try a new exercise.")
+        }
+    }
+
+    fun submitSudokuAnswer(userGrid: List<Int>) {
+        val session = transientState.value.challengeSession ?: return
+        val sudoku = session.challenge as? MindChallenge.Sudoku ?: return
+        if (sudoku.isSolvedCorrectly(userGrid)) {
+            onChallengeSolved(session)
+        } else {
             transientState.value = transientState.value.copy(
                 challengeSession = session.copy(
-                    challenge = replacement,
-                    feedbackMessage = "Incorrect. Try a new exercise.",
+                    feedbackMessage = "Check for duplicate numbers in rows, columns, or boxes.",
                 ),
             )
+        }
+    }
+
+    fun submitVisualMatrixAnswer(selectedIndex: Int) {
+        val session = transientState.value.challengeSession ?: return
+        val matrix = session.challenge as? MindChallenge.VisualMatrix ?: return
+        if (matrix.isCorrectChoice(selectedIndex)) {
+            onChallengeSolved(session)
+        } else {
+            replaceWithFreshChallenge(session, "Incorrect. Try a new exercise.")
+        }
+    }
+
+    fun submitGridMemoryAnswer(selectedCells: Set<Int>) {
+        val session = transientState.value.challengeSession ?: return
+        val gridMemory = session.challenge as? MindChallenge.GridMemory ?: return
+        if (gridMemory.isCorrectSelection(selectedCells)) {
+            onChallengeSolved(session)
+        } else {
+            replaceWithFreshChallenge(session, "Missed a square. Try a new exercise.")
+        }
+    }
+
+    fun submitDigitMemoryAnswer(rawAnswer: String) {
+        val session = transientState.value.challengeSession ?: return
+        val digitMemory = session.challenge as? MindChallenge.DigitMemory ?: return
+        if (digitMemory.isCorrectAnswer(rawAnswer)) {
+            onChallengeSolved(session)
+        } else {
+            replaceWithFreshChallenge(session, "Incorrect digits. Try a new exercise.")
         }
     }
 
@@ -538,6 +662,8 @@ class LauncherViewModel(
             isDefaultHome = SystemActions.isDefaultHomeLauncher(appContext),
             canDrawOverlays = SystemActions.canDrawOverlays(appContext),
             hasNotificationPermission = SystemActions.hasNotificationPermission(appContext),
+            isAppGuardEnabled = SystemActions.isAppGuardEnabled(appContext) ||
+                appTimerManager.isAppGuardRunning.value,
         )
     }
 
@@ -610,6 +736,19 @@ class LauncherViewModel(
             challengeSession = challengeSession,
         )
         refreshSystemState()
+    }
+
+    private fun replaceWithFreshChallenge(
+        session: ChallengeSession,
+        message: String,
+    ) {
+        val replacement = nextGeneratedChallenge()
+        transientState.value = transientState.value.copy(
+            challengeSession = session.copy(
+                challenge = replacement,
+                feedbackMessage = message,
+            ),
+        )
     }
 
     private fun onChallengeSolved(session: ChallengeSession) {

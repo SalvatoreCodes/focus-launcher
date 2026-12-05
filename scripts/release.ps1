@@ -81,7 +81,8 @@ Minimalist, strictly monochrome, logo-free Android launcher (``Focus $Tag``).
 1. Download ``focus-launcher-$Tag.apk`` on your phone and open it to install (allow **Install unknown apps** if prompted).
 2. Open **Focus**, long-press Home to open **Settings**, and tap **Default home app** to set Focus as your launcher (you can switch back anytime from the same menu).
 3. On Home: tap the bottom-left icon for **Flashlight**, bottom-right for **Camera**, slide right -> left for **All apps**, down -> up for **Google**, and left -> right for your **note-taking app**.
-4. **Mind Exercises & App Timers (15 / 30 / 60 min):** Choose which apps require a timer under **Settings -> App Timers -> Timed apps**. Focus challenges you with a configurable **Mind Exercise** (Easy / Medium / Hard across Math, Reading, Patterns, and Logic under **Settings -> Mind Exercises**, with **Test an exercise** to practice) before prompting for 15, 30, or 60 minutes, and auto-closes back to Home when **Display over other apps** is granted.
+4. **Mind Exercises & App Timers (15 / 30 / 60 min):** Choose which apps require a timer under **Settings -> App Timers -> Timed apps**. Focus challenges you with a configurable **Mind Exercise** (Easy / Medium / Hard across Math, Sudoku, Visual Patterns, Number Patterns, Memory, Reading, Words, and Logic under **Settings -> Mind Exercises**, with **Test an exercise** to practice) before prompting for 15, 30, or 60 minutes.
+5. **Block Recents Bypass & Auto-Close:** Enable **Settings -> App Timers -> Recents guard** (Accessibility -> **Focus App Guard**) so opening a timed app from Recents or a notification still triggers the exercise and timer (even if **Display over other apps** is used). On Android 13+ sideloaded installs, open **Settings -> App Timers -> Allow restricted settings** (or Android **App info -> ⋮ -> Allow restricted settings**) once before toggling Focus App Guard.
 
 **APK SHA-256:** ``$hash``
 "@

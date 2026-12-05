@@ -14,8 +14,12 @@ object MindChallengeGenerator {
         val chosenCategory = activeCategories[random.nextInt(activeCategories.size)]
         return when (chosenCategory) {
             ChallengeCategory.MATH -> generateMath(difficulty, random)
+            ChallengeCategory.SUDOKU -> SudokuChallengeGenerator.generate(difficulty, random)
+            ChallengeCategory.VISUAL_PATTERN -> VisualPatternGenerator.generate(difficulty, random)
             ChallengeCategory.SEQUENCE -> generateSequence(difficulty, random)
+            ChallengeCategory.MEMORY -> MemoryChallengeGenerator.generate(difficulty, random)
             ChallengeCategory.READING -> ReadingChallengeBank.pick(difficulty, avoidIds, random)
+            ChallengeCategory.WORD -> WordChallengeBank.generate(difficulty, avoidIds, random)
             ChallengeCategory.LOGIC -> LogicChallengeBank.generate(difficulty, avoidIds, random)
         }
     }

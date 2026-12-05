@@ -3,6 +3,7 @@ package com.salvatorecodes.focuslauncher.data
 import android.Manifest
 import android.app.SearchManager
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,7 +13,9 @@ import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
+import com.salvatorecodes.focuslauncher.guard.FocusAppGuardService
 
 object SystemActions {
 
@@ -68,6 +71,54 @@ object SystemActions {
             Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
         )
         startFirstAvailable(context, candidates)
+    }
+
+    fun isAppGuardEnabled(context: Context): Boolean {
+        val am = context.getSystemService(AccessibilityManager::class.java)
+        if (am != null && !am.isEnabled) {
+            return false
+        }
+        val enabledServices = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            )
+        }.getOrNull().orEmpty()
+        if (enabledServices.isBlank()) return false
+
+        val expectedComponent = ComponentName(context, FocusAppGuardService::class.java)
+        val fullName = expectedComponent.flattenToString()
+        val shortName = expectedComponent.flattenToShortString()
+        return enabledServices
+            .split(':')
+            .any { token ->
+                val trimmed = token.trim()
+                trimmed.equals(fullName, ignoreCase = true) ||
+                    trimmed.equals(shortName, ignoreCase = true)
+            }
+    }
+
+    fun openAccessibilitySettings(context: Context) {
+        startFirstAvailable(
+            context,
+            listOf(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                Intent(Settings.ACTION_SETTINGS),
+            ),
+        )
+    }
+
+    fun openOwnAppInfo(context: Context) {
+        startFirstAvailable(
+            context,
+            listOf(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}"),
+                ),
+                Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
+            ),
+        )
     }
 
     fun openHomeSettings(context: Context) {

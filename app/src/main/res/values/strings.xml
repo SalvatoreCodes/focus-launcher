@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Focus</string>
+    <string name="app_guard_service_label">Focus App Guard</string>
+    <string name="app_guard_service_description">Detects when a timed app is opened from Recents or notifications so Focus can run your mind exercise and 15/30/60 minute timer. Focus never reads screen content or text.</string>
 </resources>

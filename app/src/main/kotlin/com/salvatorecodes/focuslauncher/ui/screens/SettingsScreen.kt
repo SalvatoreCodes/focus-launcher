@@ -49,6 +49,8 @@ fun SettingsScreen(
     onSelectTextScale: (TextScale) -> Unit,
     onOpenNoteAppPicker: () -> Unit,
     onOpenTimedApps: () -> Unit,
+    onOpenAppGuardSettings: () -> Unit,
+    onOpenOwnAppInfo: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onCancelActiveTimer: () -> Unit,
@@ -167,6 +169,20 @@ fun SettingsScreen(
             )
 
             SettingsActionRow(
+                title = "Recents guard",
+                status = if (state.isAppGuardEnabled) "Active" else "Off · Tap to enable",
+                onClick = onOpenAppGuardSettings,
+            )
+
+            if (!state.isAppGuardEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SettingsActionRow(
+                    title = "Allow restricted settings",
+                    status = "App info · ⋮ menu",
+                    onClick = onOpenOwnAppInfo,
+                )
+            }
+
+            SettingsActionRow(
                 title = "Auto-close permission",
                 status = if (state.canDrawOverlays) "Granted" else "Tap to grant",
                 onClick = onOpenOverlaySettings,
@@ -223,16 +239,40 @@ fun SettingsScreen(
                 onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.MATH) },
             )
             SettingsToggleRow(
-                title = "Reading comprehension",
-                subtitle = "Short paragraph with a comprehension question",
-                checked = ChallengeCategory.READING in enabledCategories,
-                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.READING) },
+                title = "Sudoku",
+                subtitle = "4×4 and 6×6 logic number grids",
+                checked = ChallengeCategory.SUDOKU in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.SUDOKU) },
+            )
+            SettingsToggleRow(
+                title = "Visual patterns",
+                subtitle = "Geometric and dot-grid pattern matrices",
+                checked = ChallengeCategory.VISUAL_PATTERN in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.VISUAL_PATTERN) },
             )
             SettingsToggleRow(
                 title = "Number patterns",
                 subtitle = "Find the next number in a sequence",
                 checked = ChallengeCategory.SEQUENCE in enabledCategories,
                 onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.SEQUENCE) },
+            )
+            SettingsToggleRow(
+                title = "Memory",
+                subtitle = "Grid square recall and forward/reverse digit span",
+                checked = ChallengeCategory.MEMORY in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.MEMORY) },
+            )
+            SettingsToggleRow(
+                title = "Reading comprehension",
+                subtitle = "Short paragraph with a comprehension question",
+                checked = ChallengeCategory.READING in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.READING) },
+            )
+            SettingsToggleRow(
+                title = "Words",
+                subtitle = "Unscramble, analogies, and odd-one-out puzzles",
+                checked = ChallengeCategory.WORD in enabledCategories,
+                onCheckedChange = { onToggleMindChallengeCategory(ChallengeCategory.WORD) },
             )
             SettingsToggleRow(
                 title = "Logic puzzles",

@@ -153,17 +153,29 @@ class AppTimerService : Service() {
             isFocusInForeground = timerManager.isFocusInForeground(),
             isInPhoneCall = isInCall,
             canDrawOverlays = SystemActions.canDrawOverlays(this),
+            isAppGuardRunning = timerManager.isAppGuardRunning.value,
+            currentForegroundPackage = timerManager.getCurrentForegroundApp(),
+            timerPackageName = timer.appKey.packageName,
         )
 
         when (action) {
-            ExpirationAction.SILENT_STOP_ALREADY_HOME -> Unit
+            ExpirationAction.SILENT_STOP_ALREADY_HOME,
+            ExpirationAction.SILENT_STOP_OTHER_APP,
+            -> Unit
 
             ExpirationAction.SKIP_DURING_CALL -> {
                 postExpiredNotification(timer.appLabel)
             }
 
             ExpirationAction.CLOSE_AND_RETURN_HOME -> {
-                launchFocusHomeWithExpiredNotice(timer.appLabel)
+                val broughtHomeByGuard = if (timerManager.isAppGuardRunning.value) {
+                    timerManager.bringFocusHomeFromGuard(timer.appLabel)
+                } else {
+                    false
+                }
+                if (!broughtHomeByGuard) {
+                    launchFocusHomeWithExpiredNotice(timer.appLabel)
+                }
                 delay(CLOSE_KILL_DELAY_MS)
                 runCatching {
                     getSystemService(ActivityManager::class.java)

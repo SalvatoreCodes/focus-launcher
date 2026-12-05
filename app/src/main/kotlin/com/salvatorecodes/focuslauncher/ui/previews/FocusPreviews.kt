@@ -5,7 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.salvatorecodes.focuslauncher.challenge.ChallengeCategory
 import com.salvatorecodes.focuslauncher.challenge.ChallengeDifficulty
+import com.salvatorecodes.focuslauncher.challenge.MatrixTile
 import com.salvatorecodes.focuslauncher.challenge.MindChallenge
+import com.salvatorecodes.focuslauncher.challenge.PatternFill
+import com.salvatorecodes.focuslauncher.challenge.PatternShape
 import com.salvatorecodes.focuslauncher.data.FlashlightState
 import com.salvatorecodes.focuslauncher.model.AppEntry
 import com.salvatorecodes.focuslauncher.model.AppKey
@@ -53,6 +56,7 @@ private fun sampleUiState(
         flashlightState = FlashlightState(isAvailable = true, isOn = flashOn),
         isDefaultHome = true,
         canDrawOverlays = true,
+        isAppGuardEnabled = true,
     )
 }
 
@@ -125,6 +129,8 @@ fun SettingsScreenPreview() {
             onSelectTextScale = {},
             onOpenNoteAppPicker = {},
             onOpenTimedApps = {},
+            onOpenAppGuardSettings = {},
+            onOpenOwnAppInfo = {},
             onOpenOverlaySettings = {},
             onRequestNotificationPermission = {},
             onCancelActiveTimer = {},
@@ -152,6 +158,7 @@ fun TimedAppsScreenPreview() {
             onBack = {},
             onToggleTimedApp = {},
             onClearAll = {},
+            onOpenAppGuardSettings = {},
             onOpenOverlaySettings = {},
         )
     }
@@ -174,7 +181,12 @@ fun MindChallengeMathPreview() {
                 isPractice = false,
             ),
             onSubmitNumeric = {},
+            onSubmitText = {},
             onSubmitChoice = {},
+            onSubmitSudoku = {},
+            onSubmitVisualMatrix = {},
+            onSubmitGridMemory = {},
+            onSubmitDigitMemory = {},
             onNextPractice = {},
             onDismiss = {},
         )
@@ -205,7 +217,103 @@ fun MindChallengeReadingPreview() {
                 isPractice = false,
             ),
             onSubmitNumeric = {},
+            onSubmitText = {},
             onSubmitChoice = {},
+            onSubmitSudoku = {},
+            onSubmitVisualMatrix = {},
+            onSubmitGridMemory = {},
+            onSubmitDigitMemory = {},
+            onNextPractice = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun MindChallengeSudokuPreview() {
+    FocusTheme(theme = MonochromeTheme.OLED_BLACK) {
+        MindChallengeScreen(
+            session = ChallengeSession(
+                challenge = MindChallenge.Sudoku(
+                    id = "preview_sudoku",
+                    category = ChallengeCategory.SUDOKU,
+                    difficulty = ChallengeDifficulty.EASY,
+                    prompt = "Complete the 4×4 Sudoku (use digits 1–4)",
+                    gridSize = 4,
+                    boxRows = 2,
+                    boxCols = 2,
+                    givenGrid = listOf(
+                        1, 0, 3, 4,
+                        3, 4, 1, 0,
+                        2, 1, 0, 3,
+                        0, 3, 2, 1,
+                    ),
+                    solutionGrid = listOf(
+                        1, 2, 3, 4,
+                        3, 4, 1, 2,
+                        2, 1, 4, 3,
+                        4, 3, 2, 1,
+                    ),
+                ),
+                targetAppLabel = "Instagram",
+                isPractice = false,
+            ),
+            onSubmitNumeric = {},
+            onSubmitText = {},
+            onSubmitChoice = {},
+            onSubmitSudoku = {},
+            onSubmitVisualMatrix = {},
+            onSubmitGridMemory = {},
+            onSubmitDigitMemory = {},
+            onNextPractice = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun MindChallengeVisualMatrixPreview() {
+    val cells = listOf(
+        MatrixTile.Geometric(PatternShape.CIRCLE, PatternFill.SOLID, count = 1),
+        MatrixTile.Geometric(PatternShape.SQUARE, PatternFill.OUTLINE, count = 2),
+        MatrixTile.Geometric(PatternShape.TRIANGLE, PatternFill.DOUBLE, count = 3),
+        MatrixTile.Geometric(PatternShape.SQUARE, PatternFill.OUTLINE, count = 2),
+        MatrixTile.Geometric(PatternShape.TRIANGLE, PatternFill.DOUBLE, count = 3),
+        MatrixTile.Geometric(PatternShape.CIRCLE, PatternFill.SOLID, count = 1),
+        MatrixTile.Geometric(PatternShape.TRIANGLE, PatternFill.DOUBLE, count = 3),
+        MatrixTile.Geometric(PatternShape.CIRCLE, PatternFill.SOLID, count = 1),
+        null,
+    )
+    val answer = MatrixTile.Geometric(PatternShape.SQUARE, PatternFill.OUTLINE, count = 2)
+    FocusTheme(theme = MonochromeTheme.OLED_BLACK) {
+        MindChallengeScreen(
+            session = ChallengeSession(
+                challenge = MindChallenge.VisualMatrix(
+                    id = "preview_vispat",
+                    category = ChallengeCategory.VISUAL_PATTERN,
+                    difficulty = ChallengeDifficulty.HARD,
+                    prompt = "Which tile completes the pattern?",
+                    cells = cells,
+                    options = listOf(
+                        answer,
+                        MatrixTile.Geometric(PatternShape.SQUARE, PatternFill.SOLID, count = 2),
+                        MatrixTile.Geometric(PatternShape.CIRCLE, PatternFill.OUTLINE, count = 2),
+                        MatrixTile.Geometric(PatternShape.SQUARE, PatternFill.OUTLINE, count = 3),
+                    ),
+                    correctIndex = 0,
+                ),
+                targetAppLabel = "YouTube",
+                isPractice = false,
+            ),
+            onSubmitNumeric = {},
+            onSubmitText = {},
+            onSubmitChoice = {},
+            onSubmitSudoku = {},
+            onSubmitVisualMatrix = {},
+            onSubmitGridMemory = {},
+            onSubmitDigitMemory = {},
             onNextPractice = {},
             onDismiss = {},
         )

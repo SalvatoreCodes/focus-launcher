@@ -136,4 +136,21 @@ class MindChallengeGeneratorTest {
         val addedBack = MindChallengeCategoriesCodec.toggle(stillOne, ChallengeCategory.LOGIC)
         assertEquals(setOf(ChallengeCategory.READING, ChallengeCategory.LOGIC), addedBack)
     }
+
+    @Test
+    fun `all 8 challenge categories generate valid exercises across all difficulties`() {
+        assertEquals(8, ChallengeCategory.entries.size)
+        for (category in ChallengeCategory.entries) {
+            for (difficulty in ChallengeDifficulty.entries) {
+                val challenge = MindChallengeGenerator.generate(
+                    difficulty = difficulty,
+                    enabledCategories = setOf(category),
+                    random = Random(123 + category.ordinal + difficulty.ordinal * 10),
+                )
+                assertEquals(category, challenge.category)
+                assertEquals(difficulty, challenge.difficulty)
+                assertTrue(challenge.prompt.isNotBlank())
+            }
+        }
+    }
 }

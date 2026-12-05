@@ -14,6 +14,7 @@ data class ActiveAppTimer(
 
 enum class ExpirationAction {
     SILENT_STOP_ALREADY_HOME,
+    SILENT_STOP_OTHER_APP,
     SKIP_DURING_CALL,
     CLOSE_AND_RETURN_HOME,
     NOTIFY_ONLY_NO_OVERLAY,
@@ -49,10 +50,18 @@ object AppTimerPolicy {
         isFocusInForeground: Boolean,
         isInPhoneCall: Boolean,
         canDrawOverlays: Boolean,
+        isAppGuardRunning: Boolean = false,
+        currentForegroundPackage: String? = null,
+        timerPackageName: String? = null,
     ): ExpirationAction = when {
         isFocusInForeground -> ExpirationAction.SILENT_STOP_ALREADY_HOME
+        isAppGuardRunning &&
+            currentForegroundPackage != null &&
+            timerPackageName != null &&
+            currentForegroundPackage != timerPackageName -> ExpirationAction.SILENT_STOP_OTHER_APP
+
         isInPhoneCall -> ExpirationAction.SKIP_DURING_CALL
-        canDrawOverlays -> ExpirationAction.CLOSE_AND_RETURN_HOME
+        canDrawOverlays || isAppGuardRunning -> ExpirationAction.CLOSE_AND_RETURN_HOME
         else -> ExpirationAction.NOTIFY_ONLY_NO_OVERLAY
     }
 }
